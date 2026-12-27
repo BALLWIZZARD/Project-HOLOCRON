@@ -1,19 +1,19 @@
+pub mod dossier;
+pub mod gaps;
 pub mod hashing;
 pub mod hmac;
 pub mod manifest;
-pub mod verification;
-pub mod timeline;
-pub mod gaps;
 pub mod redaction;
-pub mod dossier;
 pub mod seal;
+pub mod timeline;
+pub mod verification;
 
+pub use dossier::DossierEngine;
+pub use gaps::GapEngine;
 pub use hashing::HashingEngine;
 pub use hmac::HmacEngine;
 pub use manifest::ManifestEngine;
-pub use verification::VerificationEngine;
-pub use timeline::TimelineEngine;
-pub use gaps::GapEngine;
 pub use redaction::RedactionEngine;
-pub use dossier::DossierEngine;
 pub use seal::SealEngine;
+pub use timeline::TimelineEngine;
+pub use verification::VerificationEngine;

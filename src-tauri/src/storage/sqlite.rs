@@ -1,16 +1,18 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-use rusqlite::{Connection, params, OptionalExtension};
-use chrono::{DateTime, Utc};
-use uuid::Uuid;
-use crate::models::*;
-use crate::models::evidence::{EvidenceItem, EvidenceCategory, EvidenceMetadata, CustodyEntry, CustodyAction};
-use crate::models::project::{Project, ProjectSettings};
+use crate::models::dossier::DossierExport;
+use crate::models::evidence::{
+    CustodyAction, CustodyEntry, EvidenceCategory, EvidenceItem, EvidenceMetadata,
+};
+use crate::models::gap::GapReport;
 use crate::models::key::KeyRecord;
 use crate::models::manifest::Manifest;
-use crate::models::dossier::DossierExport;
-use crate::models::gap::GapReport;
+use crate::models::project::{Project, ProjectSettings};
 use crate::models::redaction::RedactionRule;
+use crate::models::*;
+use chrono::{DateTime, Utc};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::PathBuf;
+use std::sync::Arc;
+use uuid::Uuid;
 
 pub struct SqliteStorage {
     conn: Arc<parking_lot::Mutex<Connection>>,
@@ -22,24 +24,21 @@ impl SqliteStorage {
         let app_dir = dirs::data_dir()
             .ok_or(StorageError::NoDataDir)?
             .join("ProjectHolocron");
-        
+
         std::fs::create_dir_all(&app_dir)?;
-        
+
         let db_path = app_dir.join("project_holocron.db");
         let conn = Connection::open(&db_path)?;
-        
-        let storage = Self {
-            conn: Arc::new(parking_lot::Mutex::new(conn)),
-            db_path,
-        };
-        
+
+        let storage = Self { conn: Arc::new(parking_lot::Mutex::new(conn)), db_path };
+
         storage.initialize_schema()?;
         Ok(storage)
     }
 
     fn initialize_schema(&self) -> Result<(), StorageError> {
         let conn = self.conn.lock();
-        
+
         // Projects table
         conn.execute(
             "CREATE TABLE IF NOT EXISTS projects (
@@ -246,13 +245,34 @@ impl SqliteStorage {
         )?;
 
         // Indexes
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_evidence_project ON evidence(project_id)", [])?;
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_hash_evidence ON hash_records(evidence_id)", [])?;
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_signatures_evidence ON signatures(evidence_id)", [])?;
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_custody_evidence ON custody_entries(evidence_id)", [])?;
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_redactions_evidence ON redactions(evidence_id)", [])?;
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_manifests_project ON manifests(project_id)", [])?;
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_dossiers_project ON dossiers(project_id)", [])?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_evidence_project ON evidence(project_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_hash_evidence ON hash_records(evidence_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_signatures_evidence ON signatures(evidence_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_custody_evidence ON custody_entries(evidence_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_redactions_evidence ON redactions(evidence_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_manifests_project ON manifests(project_id)",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_dossiers_project ON dossiers(project_id)",
+            [],
+        )?;
 
         Ok(())
     }
@@ -265,7 +285,7 @@ impl SqliteStorage {
     pub fn create_project(&self, project: &Project) -> Result<(), StorageError> {
         let conn = self.conn.lock();
         let settings_json = serde_json::to_string(&project.settings)?;
-        
+
         conn.execute(
             "INSERT INTO projects (id, name, description, created_at, updated_at, created_by, settings)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -287,22 +307,29 @@ impl SqliteStorage {
         let mut stmt = conn.prepare(
             "SELECT id, name, description, created_at, updated_at, created_by, settings FROM projects WHERE id = ?1"
         )?;
-        
-        let project = stmt.query_row(params![id], |row| {
-            let settings_json: String = row.get(6)?;
-            let settings: ProjectSettings = serde_json::from_str(&settings_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-            
-            Ok(Project {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                description: row.get(2)?,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                updated_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_by: row.get(5)?,
-                settings,
+
+        let project = stmt
+            .query_row(params![id], |row| {
+                let settings_json: String = row.get(6)?;
+                let settings: ProjectSettings = serde_json::from_str(&settings_json)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+
+                Ok(Project {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    updated_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_by: row.get(5)?,
+                    settings,
+                })
             })
-        }).optional()?;
-        
+            .optional()?;
+
         Ok(project)
     }
 
@@ -311,22 +338,29 @@ impl SqliteStorage {
         let mut stmt = conn.prepare(
             "SELECT id, name, description, created_at, updated_at, created_by, settings FROM projects ORDER BY created_at DESC"
         )?;
-        
-        let projects = stmt.query_map([], |row| {
-            let settings_json: String = row.get(6)?;
-            let settings: ProjectSettings = serde_json::from_str(&settings_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-            
-            Ok(Project {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                description: row.get(2)?,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                updated_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_by: row.get(5)?,
-                settings,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let projects = stmt
+            .query_map([], |row| {
+                let settings_json: String = row.get(6)?;
+                let settings: ProjectSettings = serde_json::from_str(&settings_json)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+
+                Ok(Project {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    updated_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_by: row.get(5)?,
+                    settings,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(projects)
     }
 
@@ -347,21 +381,21 @@ impl SqliteStorage {
 
     pub fn get_active_project(&self) -> Result<Option<String>, StorageError> {
         let conn = self.conn.lock();
-        let project_id: Option<String> = conn.query_row(
-            "SELECT value FROM settings WHERE key = 'active_project'",
-            [],
-            |row| row.get(0),
-        ).optional()?;
+        let project_id: Option<String> = conn
+            .query_row("SELECT value FROM settings WHERE key = 'active_project'", [], |row| {
+                row.get(0)
+            })
+            .optional()?;
         Ok(project_id)
     }
 
     pub fn get_trust_anchors(&self) -> Result<Vec<String>, StorageError> {
         let conn = self.conn.lock();
-        let value: Option<String> = conn.query_row(
-            "SELECT value FROM settings WHERE key = 'trust_anchors'",
-            [],
-            |row| row.get(0),
-        ).optional()?;
+        let value: Option<String> = conn
+            .query_row("SELECT value FROM settings WHERE key = 'trust_anchors'", [], |row| {
+                row.get(0)
+            })
+            .optional()?;
         match value {
             None => Ok(vec![]),
             Some(v) => Ok(serde_json::from_str(&v)?),
@@ -384,7 +418,7 @@ impl SqliteStorage {
         let metadata_json = serde_json::to_string(&evidence.metadata)?;
         let tags_json = serde_json::to_string(&evidence.tags)?;
         let category_json = serde_json::to_string(&evidence.category)?;
-        
+
         conn.execute(
             "INSERT INTO evidence (id, project_id, name, original_path, stored_path, mime_type, size,
              created_at, modified_at, accessed_at, metadata, tags, category)
@@ -413,35 +447,46 @@ impl SqliteStorage {
         let mut stmt = conn.prepare(
             "SELECT id, project_id, name, original_path, stored_path, mime_type, size,
                     created_at, modified_at, accessed_at, metadata, tags, category
-             FROM evidence WHERE id = ?1"
+             FROM evidence WHERE id = ?1",
         )?;
-        
-        let evidence = stmt.query_row(params![id], |row| {
-            let metadata_json: String = row.get(10)?;
-            let tags_json: String = row.get(11)?;
-            let category_json: String = row.get(12)?;
-            
-            Ok(EvidenceItem {
-                id: row.get(0)?,
-                project_id: row.get(1)?,
-                name: row.get(2)?,
-                original_path: row.get(3)?,
-                stored_path: row.get(4)?,
-                mime_type: row.get(5)?,
-                size: row.get::<_, i64>(6)? as u64,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(7)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                modified_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(8)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                accessed_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(9)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                metadata: serde_json::from_str(&metadata_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                tags: serde_json::from_str(&tags_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                category: serde_json::from_str(&category_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                hash_records: Vec::new(),
-                signatures: Vec::new(),
-                chain_of_custody: Vec::new(),
-                redactions: Vec::new(),
+
+        let evidence = stmt
+            .query_row(params![id], |row| {
+                let metadata_json: String = row.get(10)?;
+                let tags_json: String = row.get(11)?;
+                let category_json: String = row.get(12)?;
+
+                Ok(EvidenceItem {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    name: row.get(2)?,
+                    original_path: row.get(3)?,
+                    stored_path: row.get(4)?,
+                    mime_type: row.get(5)?,
+                    size: row.get::<_, i64>(6)? as u64,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(7)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    modified_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(8)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    accessed_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(9)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    metadata: serde_json::from_str(&metadata_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    tags: serde_json::from_str(&tags_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    category: serde_json::from_str(&category_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    hash_records: Vec::new(),
+                    signatures: Vec::new(),
+                    chain_of_custody: Vec::new(),
+                    redactions: Vec::new(),
+                })
             })
-        }).optional()?;
-        
+            .optional()?;
+
         if let Some(mut evidence) = evidence {
             evidence.hash_records = self.get_hash_records(&evidence.id)?;
             evidence.signatures = self.get_signatures_for_evidence(&evidence.id)?;
@@ -455,13 +500,13 @@ impl SqliteStorage {
 
     pub fn list_evidence(&self, project_id: &str) -> Result<Vec<EvidenceItem>, StorageError> {
         let conn = self.conn.lock();
-        let mut stmt = conn.prepare(
-            "SELECT id FROM evidence WHERE project_id = ?1 ORDER BY created_at DESC"
-        )?;
-        
-        let ids: Vec<String> = stmt.query_map(params![project_id], |row| row.get(0))?
+        let mut stmt =
+            conn.prepare("SELECT id FROM evidence WHERE project_id = ?1 ORDER BY created_at DESC")?;
+
+        let ids: Vec<String> = stmt
+            .query_map(params![project_id], |row| row.get(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        
+
         let mut evidence = Vec::new();
         for id in ids {
             if let Some(e) = self.get_evidence(&id)? {
@@ -476,7 +521,7 @@ impl SqliteStorage {
         let metadata_json = serde_json::to_string(&evidence.metadata)?;
         let tags_json = serde_json::to_string(&evidence.tags)?;
         let category_json = serde_json::to_string(&evidence.category)?;
-        
+
         conn.execute(
             "UPDATE evidence SET name = ?1, original_path = ?2, stored_path = ?3, mime_type = ?4,
              size = ?5, modified_at = ?6, accessed_at = ?7, metadata = ?8, tags = ?9, category = ?10
@@ -507,8 +552,12 @@ impl SqliteStorage {
     // Hash records
     pub fn add_hash_record(&self, hash: &crate::models::HashRecord) -> Result<(), StorageError> {
         let conn = self.conn.lock();
-        let chunk_hashes_json = hash.chunk_hashes.as_ref().map(serde_json::to_string).transpose()?;
-        
+        let chunk_hashes_json = hash
+            .chunk_hashes
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
+
         conn.execute(
             "INSERT INTO hash_records (id, evidence_id, algorithm, digest, computed_at, computed_by, chunk_size, chunk_hashes)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -526,27 +575,38 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_hash_records(&self, evidence_id: &str) -> Result<Vec<crate::models::HashRecord>, StorageError> {
+    pub fn get_hash_records(
+        &self,
+        evidence_id: &str,
+    ) -> Result<Vec<crate::models::HashRecord>, StorageError> {
         let conn = self.conn.lock();
         let mut stmt = conn.prepare(
             "SELECT id, evidence_id, algorithm, digest, computed_at, computed_by, chunk_size, chunk_hashes
              FROM hash_records WHERE evidence_id = ?1"
         )?;
-        
-        let hashes = stmt.query_map(params![evidence_id], |row| {
-            let chunk_hashes_json: Option<String> = row.get(7)?;
-            Ok(crate::models::HashRecord {
-                id: row.get(0)?,
-                evidence_id: row.get(1)?,
-                algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(2)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                digest: row.get(3)?,
-                computed_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                computed_by: row.get(5)?,
-                chunk_size: row.get::<_, Option<i64>>(6)?.map(|s| s as usize),
-                chunk_hashes: chunk_hashes_json.map(|j| serde_json::from_str(&j)).transpose().map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let hashes = stmt
+            .query_map(params![evidence_id], |row| {
+                let chunk_hashes_json: Option<String> = row.get(7)?;
+                Ok(crate::models::HashRecord {
+                    id: row.get(0)?,
+                    evidence_id: row.get(1)?,
+                    algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(2)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    digest: row.get(3)?,
+                    computed_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(4)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    computed_by: row.get(5)?,
+                    chunk_size: row.get::<_, Option<i64>>(6)?.map(|s| s as usize),
+                    chunk_hashes: chunk_hashes_json
+                        .map(|j| serde_json::from_str(&j))
+                        .transpose()
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(hashes)
     }
 
@@ -572,33 +632,49 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_signatures_for_evidence(&self, evidence_id: &str) -> Result<Vec<SignatureRecord>, StorageError> {
+    pub fn get_signatures_for_evidence(
+        &self,
+        evidence_id: &str,
+    ) -> Result<Vec<SignatureRecord>, StorageError> {
         let conn = self.conn.lock();
         let mut stmt = conn.prepare(
             "SELECT id, evidence_id, manifest_id, algorithm, key_id, signature, signed_at, signed_by, payload_hash, payload_type
              FROM signatures WHERE evidence_id = ?1"
         )?;
-        
-        let signatures = stmt.query_map(params![evidence_id], |row| {
-            Ok(SignatureRecord {
-                id: row.get(0)?,
-                evidence_id: row.get(1)?,
-                manifest_id: row.get(2)?,
-                algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                key_id: row.get(4)?,
-                signature: row.get(5)?,
-                signed_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                signed_by: row.get(7)?,
-                payload_hash: row.get(8)?,
-                payload_type: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(9)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let signatures = stmt
+            .query_map(params![evidence_id], |row| {
+                Ok(SignatureRecord {
+                    id: row.get(0)?,
+                    evidence_id: row.get(1)?,
+                    manifest_id: row.get(2)?,
+                    algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    key_id: row.get(4)?,
+                    signature: row.get(5)?,
+                    signed_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    signed_by: row.get(7)?,
+                    payload_hash: row.get(8)?,
+                    payload_type: serde_json::from_str(&format!(
+                        "\"{}\"",
+                        row.get::<_, String>(9)?
+                    ))
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(signatures)
     }
 
     // Custody entries
-    pub fn add_custody_entry(&self, evidence_id: &str, entry: &CustodyEntry) -> Result<(), StorageError> {
+    pub fn add_custody_entry(
+        &self,
+        evidence_id: &str,
+        entry: &CustodyEntry,
+    ) -> Result<(), StorageError> {
         let conn = self.conn.lock();
         conn.execute(
             "INSERT INTO custody_entries (id, evidence_id, timestamp, actor, action, location, notes, signature)
@@ -617,24 +693,32 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_custody_entries(&self, evidence_id: &str) -> Result<Vec<CustodyEntry>, StorageError> {
+    pub fn get_custody_entries(
+        &self,
+        evidence_id: &str,
+    ) -> Result<Vec<CustodyEntry>, StorageError> {
         let conn = self.conn.lock();
         let mut stmt = conn.prepare(
             "SELECT id, timestamp, actor, action, location, notes, signature FROM custody_entries WHERE evidence_id = ?1 ORDER BY timestamp"
         )?;
-        
-        let entries = stmt.query_map(params![evidence_id], |row| {
-            Ok(CustodyEntry {
-                id: row.get(0)?,
-                timestamp: DateTime::parse_from_rfc3339(&row.get::<_, String>(1)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                actor: row.get(2)?,
-                action: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                location: row.get(4)?,
-                notes: row.get(5)?,
-                signature: row.get(6)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let entries = stmt
+            .query_map(params![evidence_id], |row| {
+                Ok(CustodyEntry {
+                    id: row.get(0)?,
+                    timestamp: DateTime::parse_from_rfc3339(&row.get::<_, String>(1)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    actor: row.get(2)?,
+                    action: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    location: row.get(4)?,
+                    notes: row.get(5)?,
+                    signature: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(entries)
     }
 
@@ -642,7 +726,7 @@ impl SqliteStorage {
     pub fn add_redaction(&self, redaction: &RedactionRecord) -> Result<(), StorageError> {
         let conn = self.conn.lock();
         let locations_json = serde_json::to_string(&redaction.locations)?;
-        
+
         conn.execute(
             "INSERT INTO redactions (id, evidence_id, rule_id, applied_at, applied_by, locations, original_hash, redacted_hash, reversible, reversal_key)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -668,23 +752,28 @@ impl SqliteStorage {
             "SELECT id, evidence_id, rule_id, applied_at, applied_by, locations, original_hash, redacted_hash, reversible, reversal_key
              FROM redactions WHERE evidence_id = ?1"
         )?;
-        
-        let redactions = stmt.query_map(params![evidence_id], |row| {
-            let locations_json: String = row.get(5)?;
-            Ok(RedactionRecord {
-                id: row.get(0)?,
-                evidence_id: row.get(1)?,
-                rule_id: row.get(2)?,
-                applied_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                applied_by: row.get(4)?,
-                locations: serde_json::from_str(&locations_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                original_hash: row.get(6)?,
-                redacted_hash: row.get(7)?,
-                reversible: row.get::<_, i32>(8)? != 0,
-                reversal_key: row.get(9)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let redactions = stmt
+            .query_map(params![evidence_id], |row| {
+                let locations_json: String = row.get(5)?;
+                Ok(RedactionRecord {
+                    id: row.get(0)?,
+                    evidence_id: row.get(1)?,
+                    rule_id: row.get(2)?,
+                    applied_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    applied_by: row.get(4)?,
+                    locations: serde_json::from_str(&locations_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    original_hash: row.get(6)?,
+                    redacted_hash: row.get(7)?,
+                    reversible: row.get::<_, i32>(8)? != 0,
+                    reversal_key: row.get(9)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(redactions)
     }
 
@@ -692,7 +781,7 @@ impl SqliteStorage {
     pub fn create_key(&self, key: &KeyRecord) -> Result<(), StorageError> {
         let conn = self.conn.lock();
         let metadata_json = serde_json::to_string(&key.metadata)?;
-        
+
         conn.execute(
             "INSERT INTO keys (id, name, description, algorithm, key_data, public_key, created_at, created_by, expires_at, active, metadata)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -719,24 +808,34 @@ impl SqliteStorage {
             "SELECT id, name, description, algorithm, key_data, public_key, created_at, created_by, expires_at, active, metadata
              FROM keys WHERE id = ?1"
         )?;
-        
-        let key = stmt.query_row(params![id], |row| {
-            let metadata_json: String = row.get(10)?;
-            Ok(KeyRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                description: row.get(2)?,
-                algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                key_data: row.get(4)?,
-                public_key: row.get(5)?,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_by: row.get(7)?,
-                expires_at: row.get::<_, Option<String>>(8)?.map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc))).transpose().map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                active: row.get::<_, i32>(9)? != 0,
-                metadata: serde_json::from_str(&metadata_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+
+        let key = stmt
+            .query_row(params![id], |row| {
+                let metadata_json: String = row.get(10)?;
+                Ok(KeyRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    key_data: row.get(4)?,
+                    public_key: row.get(5)?,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_by: row.get(7)?,
+                    expires_at: row
+                        .get::<_, Option<String>>(8)?
+                        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
+                        .transpose()
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    active: row.get::<_, i32>(9)? != 0,
+                    metadata: serde_json::from_str(&metadata_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                })
             })
-        }).optional()?;
-        
+            .optional()?;
+
         Ok(key)
     }
 
@@ -746,24 +845,34 @@ impl SqliteStorage {
             "SELECT id, name, description, algorithm, key_data, public_key, created_at, created_by, expires_at, active, metadata
              FROM keys WHERE active = 1 ORDER BY created_at DESC"
         )?;
-        
-        let keys = stmt.query_map([], |row| {
-            let metadata_json: String = row.get(10)?;
-            Ok(KeyRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                description: row.get(2)?,
-                algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                key_data: row.get(4)?,
-                public_key: row.get(5)?,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_by: row.get(7)?,
-                expires_at: row.get::<_, Option<String>>(8)?.map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc))).transpose().map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                active: row.get::<_, i32>(9)? != 0,
-                metadata: serde_json::from_str(&metadata_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let keys = stmt
+            .query_map([], |row| {
+                let metadata_json: String = row.get(10)?;
+                Ok(KeyRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    algorithm: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    key_data: row.get(4)?,
+                    public_key: row.get(5)?,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(6)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_by: row.get(7)?,
+                    expires_at: row
+                        .get::<_, Option<String>>(8)?
+                        .map(|s| DateTime::parse_from_rfc3339(&s).map(|d| d.with_timezone(&Utc)))
+                        .transpose()
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    active: row.get::<_, i32>(9)? != 0,
+                    metadata: serde_json::from_str(&metadata_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(keys)
     }
 
@@ -780,7 +889,7 @@ impl SqliteStorage {
         let signatures_json = serde_json::to_string(&manifest.signatures)?;
         let custom_fields_json = serde_json::to_string(&manifest.custom_fields)?;
         let format_json = serde_json::to_string(&manifest.format)?;
-        
+
         conn.execute(
             "INSERT INTO manifests (id, project_id, version, created_at, created_by, name, description, entries, merkle_root, previous_manifest_id, signatures, format, custom_fields)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
@@ -809,42 +918,50 @@ impl SqliteStorage {
             "SELECT id, project_id, version, created_at, created_by, name, description, entries, merkle_root, previous_manifest_id, signatures, format, custom_fields
              FROM manifests WHERE id = ?1"
         )?;
-        
-        let manifest = stmt.query_row(params![id], |row| {
-            let entries_json: String = row.get(7)?;
-            let signatures_json: String = row.get(10)?;
-            let format_json: String = row.get(11)?;
-            let custom_fields_json: String = row.get(12)?;
-            
-            Ok(Manifest {
-                id: row.get(0)?,
-                project_id: row.get(1)?,
-                version: row.get::<_, i32>(2)? as u32,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_by: row.get(4)?,
-                name: row.get(5)?,
-                description: row.get(6)?,
-                entries: serde_json::from_str(&entries_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                merkle_root: row.get(8)?,
-                previous_manifest_id: row.get(9)?,
-                signatures: serde_json::from_str(&signatures_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                format: serde_json::from_str(&format_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                custom_fields: serde_json::from_str(&custom_fields_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+
+        let manifest = stmt
+            .query_row(params![id], |row| {
+                let entries_json: String = row.get(7)?;
+                let signatures_json: String = row.get(10)?;
+                let format_json: String = row.get(11)?;
+                let custom_fields_json: String = row.get(12)?;
+
+                Ok(Manifest {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    version: row.get::<_, i32>(2)? as u32,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(3)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_by: row.get(4)?,
+                    name: row.get(5)?,
+                    description: row.get(6)?,
+                    entries: serde_json::from_str(&entries_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    merkle_root: row.get(8)?,
+                    previous_manifest_id: row.get(9)?,
+                    signatures: serde_json::from_str(&signatures_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    format: serde_json::from_str(&format_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    custom_fields: serde_json::from_str(&custom_fields_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                })
             })
-        }).optional()?;
-        
+            .optional()?;
+
         Ok(manifest)
     }
 
     pub fn list_manifests(&self, project_id: &str) -> Result<Vec<Manifest>, StorageError> {
         let conn = self.conn.lock();
-        let mut stmt = conn.prepare(
-            "SELECT id FROM manifests WHERE project_id = ?1 ORDER BY created_at DESC"
-        )?;
-        
-        let ids: Vec<String> = stmt.query_map(params![project_id], |row| row.get(0))?
+        let mut stmt = conn
+            .prepare("SELECT id FROM manifests WHERE project_id = ?1 ORDER BY created_at DESC")?;
+
+        let ids: Vec<String> = stmt
+            .query_map(params![project_id], |row| row.get(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        
+
         let mut manifests = Vec::new();
         for id in ids {
             if let Some(m) = self.get_manifest(&id)? {
@@ -858,8 +975,12 @@ impl SqliteStorage {
     pub fn create_dossier(&self, dossier: &DossierExport) -> Result<(), StorageError> {
         let conn = self.conn.lock();
         let evidence_ids_json = serde_json::to_string(&dossier.evidence_ids)?;
-        let watermark_json = dossier.watermark.as_ref().map(serde_json::to_string).transpose()?;
-        
+        let watermark_json = dossier
+            .watermark
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
+
         conn.execute(
             "INSERT INTO dossiers (id, project_id, name, template_id, format, created_at, created_by, output_path, evidence_ids, manifest_id, verification_report_id, gap_report_id, redaction_log_id, password_protected, watermark)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
@@ -890,42 +1011,51 @@ impl SqliteStorage {
             "SELECT id, project_id, name, template_id, format, created_at, created_by, output_path, evidence_ids, manifest_id, verification_report_id, gap_report_id, redaction_log_id, password_protected, watermark
              FROM dossiers WHERE id = ?1"
         )?;
-        
-        let dossier = stmt.query_row(params![id], |row| {
-            let evidence_ids_json: String = row.get(8)?;
-            let watermark_json: Option<String> = row.get(14)?;
-            
-            Ok(DossierExport {
-                id: row.get(0)?,
-                project_id: row.get(1)?,
-                name: row.get(2)?,
-                template_id: row.get(3)?,
-                format: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(4)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(5)?).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                created_by: row.get(6)?,
-                output_path: row.get(7)?,
-                evidence_ids: serde_json::from_str(&evidence_ids_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                manifest_id: row.get(9)?,
-                verification_report_id: row.get(10)?,
-                gap_report_id: row.get(11)?,
-                redaction_log_id: row.get(12)?,
-                password_protected: row.get::<_, i32>(13)? != 0,
-                watermark: watermark_json.map(|j| serde_json::from_str(&j)).transpose().map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+
+        let dossier = stmt
+            .query_row(params![id], |row| {
+                let evidence_ids_json: String = row.get(8)?;
+                let watermark_json: Option<String> = row.get(14)?;
+
+                Ok(DossierExport {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    name: row.get(2)?,
+                    template_id: row.get(3)?,
+                    format: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(4)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_at: DateTime::parse_from_rfc3339(&row.get::<_, String>(5)?)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    created_by: row.get(6)?,
+                    output_path: row.get(7)?,
+                    evidence_ids: serde_json::from_str(&evidence_ids_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    manifest_id: row.get(9)?,
+                    verification_report_id: row.get(10)?,
+                    gap_report_id: row.get(11)?,
+                    redaction_log_id: row.get(12)?,
+                    password_protected: row.get::<_, i32>(13)? != 0,
+                    watermark: watermark_json
+                        .map(|j| serde_json::from_str(&j))
+                        .transpose()
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                })
             })
-        }).optional()?;
-        
+            .optional()?;
+
         Ok(dossier)
     }
 
     pub fn list_dossiers(&self, project_id: &str) -> Result<Vec<DossierExport>, StorageError> {
         let conn = self.conn.lock();
-        let mut stmt = conn.prepare(
-            "SELECT id FROM dossiers WHERE project_id = ?1 ORDER BY created_at DESC"
-        )?;
-        
-        let ids: Vec<String> = stmt.query_map(params![project_id], |row| row.get(0))?
+        let mut stmt =
+            conn.prepare("SELECT id FROM dossiers WHERE project_id = ?1 ORDER BY created_at DESC")?;
+
+        let ids: Vec<String> = stmt
+            .query_map(params![project_id], |row| row.get(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        
+
         let mut dossiers = Vec::new();
         for id in ids {
             if let Some(d) = self.get_dossier(&id)? {
@@ -940,7 +1070,7 @@ impl SqliteStorage {
         let conn = self.conn.lock();
         let gaps_json = serde_json::to_string(&report.gaps)?;
         let summary_json = serde_json::to_string(&report.summary)?;
-        
+
         conn.execute(
             "INSERT INTO gap_reports (id, project_id, generated_at, gaps, summary)
              VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -955,7 +1085,10 @@ impl SqliteStorage {
         Ok(())
     }
 
-    pub fn get_latest_gap_report(&self, project_id: &str) -> Result<Option<GapReport>, StorageError> {
+    pub fn get_latest_gap_report(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<GapReport>, StorageError> {
         let conn = self.conn.lock();
         let row = conn.query_row(
             "SELECT id, project_id, generated_at, gaps, summary FROM gap_reports WHERE project_id = ?1 ORDER BY generated_at DESC LIMIT 1",
@@ -976,7 +1109,9 @@ impl SqliteStorage {
                 Ok(Some(GapReport {
                     id,
                     project_id: pid,
-                    generated_at: DateTime::parse_from_rfc3339(&generated_at).map(|d| d.with_timezone(&Utc)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    generated_at: DateTime::parse_from_rfc3339(&generated_at)
+                        .map(|d| d.with_timezone(&Utc))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
                     gaps,
                     summary,
                     readiness_score: score,
@@ -992,19 +1127,24 @@ impl SqliteStorage {
     pub fn resolve_gap(&self, gap_id: &str, resolved_by: &str) -> Result<bool, StorageError> {
         // Find latest report containing this gap, mark resolved, persist back.
         let conn = self.conn.lock();
-        let mut stmt = conn.prepare(
-            "SELECT id, gaps FROM gap_reports ORDER BY generated_at DESC LIMIT 20",
-        )?;
-        let rows: Vec<(String, String)> = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_, _>>()?;
+        let mut stmt =
+            conn.prepare("SELECT id, gaps FROM gap_reports ORDER BY generated_at DESC LIMIT 20")?;
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
         drop(stmt);
         for (report_id, gaps_json) in rows {
-            let mut gaps: Vec<crate::models::gap::Gap> = serde_json::from_str(&gaps_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+            let mut gaps: Vec<crate::models::gap::Gap> = serde_json::from_str(&gaps_json)
+                .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
             if let Some(g) = gaps.iter_mut().find(|g| g.id == gap_id) {
                 g.resolved = true;
                 g.resolved_at = Some(Utc::now());
                 g.resolved_by = Some(resolved_by.to_string());
                 let updated = serde_json::to_string(&gaps)?;
-                conn.execute("UPDATE gap_reports SET gaps = ?1 WHERE id = ?2", params![updated, report_id])?;
+                conn.execute(
+                    "UPDATE gap_reports SET gaps = ?1 WHERE id = ?2",
+                    params![updated, report_id],
+                )?;
                 return Ok(true);
             }
         }
@@ -1014,9 +1154,13 @@ impl SqliteStorage {
     // Redaction rules
     pub fn create_redaction_rule(&self, rule: &RedactionRule) -> Result<(), StorageError> {
         let conn = self.conn.lock();
-        let ner_types_json = rule.ner_entity_types.as_ref().map(serde_json::to_string).transpose()?;
+        let ner_types_json = rule
+            .ner_entity_types
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
         let mime_types_json = serde_json::to_string(&rule.mime_types)?;
-        
+
         conn.execute(
             "INSERT INTO redaction_rules (id, name, description, rule_type, pattern, ner_entity_types, mime_types, action, replacement, enabled, priority)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -1043,26 +1187,34 @@ impl SqliteStorage {
             "SELECT id, name, description, rule_type, pattern, ner_entity_types, mime_types, action, replacement, enabled, priority
              FROM redaction_rules ORDER BY priority DESC"
         )?;
-        
-        let rules = stmt.query_map([], |row| {
-            let ner_types_json: Option<String> = row.get(5)?;
-            let mime_types_json: String = row.get(6)?;
-            
-            Ok(RedactionRule {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                description: row.get(2)?,
-                rule_type: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                pattern: row.get(4)?,
-                ner_entity_types: ner_types_json.map(|j| serde_json::from_str(&j)).transpose().map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                mime_types: serde_json::from_str(&mime_types_json).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                action: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(7)?)).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
-                replacement: row.get(8)?,
-                enabled: row.get::<_, i32>(9)? != 0,
-                priority: row.get(10)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
-        
+
+        let rules = stmt
+            .query_map([], |row| {
+                let ner_types_json: Option<String> = row.get(5)?;
+                let mime_types_json: String = row.get(6)?;
+
+                Ok(RedactionRule {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    rule_type: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(3)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    pattern: row.get(4)?,
+                    ner_entity_types: ner_types_json
+                        .map(|j| serde_json::from_str(&j))
+                        .transpose()
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    mime_types: serde_json::from_str(&mime_types_json)
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    action: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(7)?))
+                        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                    replacement: row.get(8)?,
+                    enabled: row.get::<_, i32>(9)? != 0,
+                    priority: row.get(10)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
         Ok(rules)
     }
 }

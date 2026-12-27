@@ -1,25 +1,29 @@
-use crate::models::{
-    seal::{SealMode, SealMetadata, SealedDossier, SealedEvidenceRef, CreateSealRequest, CreateSealResponse, VerificationResult, FileVerificationResult, FileVerificationStatus, SealVerificationInput, EvidenceFileInput},
-    manifest::Manifest,
-    evidence::EvidenceItem,
-    hash::{HashRecord, HashAlgorithm},
-    key::KeyRecord,
-};
 use crate::crypto::keys::KeyManager;
-use crate::storage::sqlite::SqliteStorage;
 use crate::engines::ManifestEngine;
+use crate::models::{
+    evidence::EvidenceItem,
+    hash::{HashAlgorithm, HashRecord},
+    key::KeyRecord,
+    manifest::Manifest,
+    seal::{
+        CreateSealRequest, CreateSealResponse, EvidenceFileInput, FileVerificationResult,
+        FileVerificationStatus, SealMetadata, SealMode, SealVerificationInput, SealedDossier,
+        SealedEvidenceRef, VerificationResult,
+    },
+};
+use crate::storage::sqlite::SqliteStorage;
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
+use argon2::password_hash::{rand_core::OsRng, SaltString};
+use argon2::{Argon2, PasswordHasher};
+use blake3;
+use chrono::Utc;
+use cipher::generic_array::GenericArray;
+use hex;
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256, Sha512};
+use sha3::Sha3_256;
 use std::sync::Arc;
 use uuid::Uuid;
-use chrono::Utc;
-use argon2::{Argon2, PasswordHasher};
-use argon2::password_hash::{SaltString, rand_core::OsRng};
-use hmac::{Hmac, Mac};
-use sha2::{Sha256, Sha512, Digest};
-use sha3::Sha3_256;
-use blake3;
-use hex;
-use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
-use cipher::generic_array::GenericArray;
 
 pub struct SealEngine {
     key_manager: Arc<KeyManager>,
@@ -32,90 +36,94 @@ impl SealEngine {
     }
 
     pub fn create_seal(&self, request: CreateSealRequest) -> Result<CreateSealResponse, SealError> {
-        let manifest = self.storage.get_manifest(&request.manifest_id)?
+        let manifest = self
+            .storage
+            .get_manifest(&request.manifest_id)?
             .ok_or(SealError::ManifestNotFound)?;
 
-        let manifest_json = ManifestEngine::new().export_manifest(&manifest, crate::models::manifest::ManifestFormat::Json)?;
+        let manifest_json = ManifestEngine::new()
+            .export_manifest(&manifest, crate::models::manifest::ManifestFormat::Json)?;
         let manifest_bytes = manifest_json.as_bytes();
 
         let manifest_hash = self.compute_manifest_hash(manifest_bytes, &request.mode);
-        
-        let (signature, key_id, passphrase_salt, passphrase_iterations, encrypted_payload) = match request.mode {
-            SealMode::StandardSha256 => {
-                (None, None, None, None, None)
-            }
-            SealMode::StandardSha3_256 => {
-                (None, None, None, None, None)
-            }
-            SealMode::HmacSha256 => {
-                let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let (key_material, salt) = self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
-                
-                let mut mac = Hmac::<Sha256>::new_from_slice(&key_material)?;
-                mac.update(manifest_bytes);
-                let signature = hex::encode(mac.finalize().into_bytes());
-                
-                let key_record = self.key_manager.generate_key(
-                    format!("HMAC Seal Key - {}", request.sealed_by),
-                    crate::models::key::KeyAlgorithm::HmacSha256,
-                    request.sealed_by.clone(),
-                )?;
-                
-                (Some(signature), Some(key_record.id), Some(salt), Some(100000), None)
-            }
-            SealMode::HmacSha512 => {
-                let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let (key_material, salt) = self.derive_hmac_key(&passphrase, HashAlgorithm::Sha512)?;
-                
-                let mut mac = Hmac::<Sha512>::new_from_slice(&key_material)?;
-                mac.update(manifest_bytes);
-                let signature = hex::encode(mac.finalize().into_bytes());
-                
-                let key_record = self.key_manager.generate_key(
-                    format!("HMAC Seal Key - {}", request.sealed_by),
-                    crate::models::key::KeyAlgorithm::HmacSha512,
-                    request.sealed_by.clone(),
-                )?;
-                
-                (Some(signature), Some(key_record.id), Some(salt), Some(100000), None)
-            }
-            SealMode::HmacBlake3 => {
-                let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let salt_bytes = SaltString::generate(&mut OsRng);
-                let salt = salt_bytes.to_string();
-                
-                let kb = *blake3::hash(passphrase.as_bytes()).as_bytes();
-                let keyed = blake3::keyed_hash(&kb, manifest_bytes);
-                let signature = hex::encode(keyed.as_bytes());
-                
-                let key_record = self.key_manager.generate_key(
-                    format!("HMAC Seal Key - {}", request.sealed_by),
-                    crate::models::key::KeyAlgorithm::HmacBlake3,
-                    request.sealed_by.clone(),
-                )?;
-                
-                (Some(signature), Some(key_record.id), Some(salt), Some(100000), None)
-            }
-            SealMode::Aes256Gcm => {
-                let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let (key_material, salt) = self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
-                
-                let key = GenericArray::from_slice(&key_material[..32]);
-                let cipher = Aes256Gcm::new(key);
-                let nonce_bytes = aes_gcm::Nonce::generate(&mut OsRng);
-                
-                let encrypted = cipher.encrypt(&nonce_bytes, manifest_bytes.as_ref())
-                    .map_err(|_| SealError::EncryptionFailed)?;
-                
-                let key_record = self.key_manager.generate_key(
-                    format!("AES Seal Key - {}", request.sealed_by),
-                    crate::models::key::KeyAlgorithm::HmacSha256,
-                    request.sealed_by.clone(),
-                )?;
-                
-                (None, Some(key_record.id), Some(salt), Some(100000), Some(encrypted))
-            }
-        };
+
+        let (signature, key_id, passphrase_salt, passphrase_iterations, encrypted_payload) =
+            match request.mode {
+                SealMode::StandardSha256 => (None, None, None, None, None),
+                SealMode::StandardSha3_256 => (None, None, None, None, None),
+                SealMode::HmacSha256 => {
+                    let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
+                    let (key_material, salt) =
+                        self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
+
+                    let mut mac = Hmac::<Sha256>::new_from_slice(&key_material)?;
+                    mac.update(manifest_bytes);
+                    let signature = hex::encode(mac.finalize().into_bytes());
+
+                    let key_record = self.key_manager.generate_key(
+                        format!("HMAC Seal Key - {}", request.sealed_by),
+                        crate::models::key::KeyAlgorithm::HmacSha256,
+                        request.sealed_by.clone(),
+                    )?;
+
+                    (Some(signature), Some(key_record.id), Some(salt), Some(100000), None)
+                }
+                SealMode::HmacSha512 => {
+                    let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
+                    let (key_material, salt) =
+                        self.derive_hmac_key(&passphrase, HashAlgorithm::Sha512)?;
+
+                    let mut mac = Hmac::<Sha512>::new_from_slice(&key_material)?;
+                    mac.update(manifest_bytes);
+                    let signature = hex::encode(mac.finalize().into_bytes());
+
+                    let key_record = self.key_manager.generate_key(
+                        format!("HMAC Seal Key - {}", request.sealed_by),
+                        crate::models::key::KeyAlgorithm::HmacSha512,
+                        request.sealed_by.clone(),
+                    )?;
+
+                    (Some(signature), Some(key_record.id), Some(salt), Some(100000), None)
+                }
+                SealMode::HmacBlake3 => {
+                    let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
+                    let salt_bytes = SaltString::generate(&mut OsRng);
+                    let salt = salt_bytes.to_string();
+
+                    let kb = *blake3::hash(passphrase.as_bytes()).as_bytes();
+                    let keyed = blake3::keyed_hash(&kb, manifest_bytes);
+                    let signature = hex::encode(keyed.as_bytes());
+
+                    let key_record = self.key_manager.generate_key(
+                        format!("HMAC Seal Key - {}", request.sealed_by),
+                        crate::models::key::KeyAlgorithm::HmacBlake3,
+                        request.sealed_by.clone(),
+                    )?;
+
+                    (Some(signature), Some(key_record.id), Some(salt), Some(100000), None)
+                }
+                SealMode::Aes256Gcm => {
+                    let passphrase = request.passphrase.ok_or(SealError::PassphraseRequired)?;
+                    let (key_material, salt) =
+                        self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
+
+                    let key = GenericArray::from_slice(&key_material[..32]);
+                    let cipher = Aes256Gcm::new(key);
+                    let nonce_bytes = aes_gcm::Nonce::generate(&mut OsRng);
+
+                    let encrypted = cipher
+                        .encrypt(&nonce_bytes, manifest_bytes.as_ref())
+                        .map_err(|_| SealError::EncryptionFailed)?;
+
+                    let key_record = self.key_manager.generate_key(
+                        format!("AES Seal Key - {}", request.sealed_by),
+                        crate::models::key::KeyAlgorithm::HmacSha256,
+                        request.sealed_by.clone(),
+                    )?;
+
+                    (None, Some(key_record.id), Some(salt), Some(100000), Some(encrypted))
+                }
+            };
 
         let algorithm_str = match request.mode {
             SealMode::StandardSha256 => "sha256".to_string(),
@@ -161,16 +169,20 @@ impl SealEngine {
         let mut sealed_manifest_json = serde_json::to_string_pretty(&sealed_dossier)?;
 
         if let Some(encrypted) = encrypted_payload {
-            sealed_manifest_json = format!("{}\n---\nencrypted_payload:{}", sealed_manifest_json, hex::encode(&encrypted));
+            sealed_manifest_json = format!(
+                "{}\n---\nencrypted_payload:{}",
+                sealed_manifest_json,
+                hex::encode(&encrypted)
+            );
         }
 
-        Ok(CreateSealResponse {
-            seal,
-            sealed_manifest_json,
-        })
+        Ok(CreateSealResponse { seal, sealed_manifest_json })
     }
 
-    pub fn verify_seal(&self, input: SealVerificationInput) -> Result<VerificationResult, SealError> {
+    pub fn verify_seal(
+        &self,
+        input: SealVerificationInput,
+    ) -> Result<VerificationResult, SealError> {
         let sealed_dossier: SealedDossier = serde_json::from_str(&input.manifest_json)?;
         let seal = &sealed_dossier.seal;
         let manifest = &sealed_dossier.manifest;
@@ -180,7 +192,8 @@ impl SealEngine {
         let mut files_modified = 0;
         let files_checked = sealed_dossier.evidence_index.len() as u32;
 
-        let evidence_map: std::collections::HashMap<String, &EvidenceFileInput> = input.evidence_files
+        let evidence_map: std::collections::HashMap<String, &EvidenceFileInput> = input
+            .evidence_files
             .iter()
             .map(|f| (f.evidence_id.clone(), f))
             .collect();
@@ -189,14 +202,20 @@ impl SealEngine {
             let result = if let Some(file_input) = evidence_map.get(&ref_evidence.evidence_id) {
                 let file_bytes = base64::decode(&file_input.base64_data)
                     .map_err(|_| SealError::InvalidBase64)?;
-                
-                let expected_hash = ref_evidence.expected_hashes.iter()
-                    .find(|h| h.algorithm == HashAlgorithm::Sha256 || h.algorithm == HashAlgorithm::Blake3 || h.algorithm == HashAlgorithm::Sha3_256 || h.algorithm == HashAlgorithm::Sha512);
-                
+
+                let expected_hash = ref_evidence.expected_hashes.iter().find(|h| {
+                    h.algorithm == HashAlgorithm::Sha256
+                        || h.algorithm == HashAlgorithm::Blake3
+                        || h.algorithm == HashAlgorithm::Sha3_256
+                        || h.algorithm == HashAlgorithm::Sha512
+                });
+
                 if let Some(expected) = expected_hash {
-                    let algo = HashAlgorithm::from_str(expected.algorithm.as_str()).unwrap_or(HashAlgorithm::Sha256);
+                    let algo = HashAlgorithm::from_str(expected.algorithm.as_str())
+                        .unwrap_or(HashAlgorithm::Sha256);
                     let actual_hash = self.compute_file_hash(&file_bytes, algo);
-                    if subtle_constant_time_eq(&actual_hash.as_bytes(), &expected.digest.as_bytes()) {
+                    if subtle_constant_time_eq(&actual_hash.as_bytes(), &expected.digest.as_bytes())
+                    {
                         FileVerificationResult {
                             evidence_id: ref_evidence.evidence_id.clone(),
                             name: ref_evidence.name.clone(),
@@ -249,10 +268,12 @@ impl SealEngine {
             file_results.push(result);
         }
 
-        let manifest_bytes = ManifestEngine::new().export_manifest(manifest, crate::models::manifest::ManifestFormat::Json)?
+        let manifest_bytes = ManifestEngine::new()
+            .export_manifest(manifest, crate::models::manifest::ManifestFormat::Json)?
             .into_bytes();
         let manifest_hash = self.compute_manifest_hash(&manifest_bytes, &seal.mode);
-        let manifest_valid = subtle_constant_time_eq(manifest_hash.as_bytes(), seal.manifest_hash.as_bytes());
+        let manifest_valid =
+            subtle_constant_time_eq(manifest_hash.as_bytes(), seal.manifest_hash.as_bytes());
 
         let merkle_valid = if let Some(merkle_root) = &manifest.merkle_root {
             let computed = ManifestEngine::new().compute_merkle_root(manifest);
@@ -266,61 +287,88 @@ impl SealEngine {
             SealMode::StandardSha3_256 => (manifest_valid, false),
             SealMode::HmacSha256 => {
                 let passphrase = input.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let key_material = self.verify_hmac_key(&passphrase, &seal, HashAlgorithm::Sha256)?;
-                
+                let key_material =
+                    self.verify_hmac_key(&passphrase, &seal, HashAlgorithm::Sha256)?;
+
                 let mut mac = Hmac::<Sha256>::new_from_slice(&key_material)?;
                 mac.update(&manifest_bytes);
                 let expected_sig = hex::encode(mac.finalize().into_bytes());
-                
-                let sig_match = subtle_constant_time_eq(expected_sig.as_bytes(), seal.signature.as_ref().unwrap_or(&String::new()).as_bytes());
+
+                let sig_match = subtle_constant_time_eq(
+                    expected_sig.as_bytes(),
+                    seal.signature.as_ref().unwrap_or(&String::new()).as_bytes(),
+                );
                 (manifest_valid && sig_match, sig_match)
             }
             SealMode::HmacSha512 => {
                 let passphrase = input.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let key_material = self.verify_hmac_key(&passphrase, &seal, HashAlgorithm::Sha512)?;
-                
+                let key_material =
+                    self.verify_hmac_key(&passphrase, &seal, HashAlgorithm::Sha512)?;
+
                 let mut mac = Hmac::<Sha512>::new_from_slice(&key_material)?;
                 mac.update(&manifest_bytes);
                 let expected_sig = hex::encode(mac.finalize().into_bytes());
-                
-                let sig_match = subtle_constant_time_eq(expected_sig.as_bytes(), seal.signature.as_ref().unwrap_or(&String::new()).as_bytes());
+
+                let sig_match = subtle_constant_time_eq(
+                    expected_sig.as_bytes(),
+                    seal.signature.as_ref().unwrap_or(&String::new()).as_bytes(),
+                );
                 (manifest_valid && sig_match, sig_match)
             }
             SealMode::HmacBlake3 => {
                 let passphrase = input.passphrase.ok_or(SealError::PassphraseRequired)?;
-                let salt = seal.passphrase_salt.as_ref().ok_or(SealError::MissingPassphraseSalt)?;
+                let salt = seal
+                    .passphrase_salt
+                    .as_ref()
+                    .ok_or(SealError::MissingPassphraseSalt)?;
                 let salt_bytes = SaltString::from_b64(salt)?;
-                
+
                 let argon2 = Argon2::default();
-                let password_hash = argon2.hash_password(passphrase.as_bytes(), &salt_bytes)?.to_string();
-                let hash_bytes = argon2::PasswordHash::new(&password_hash).ok().and_then(|p| p.hash).map(|h| h.as_bytes().to_vec()).unwrap_or_default();
+                let password_hash = argon2
+                    .hash_password(passphrase.as_bytes(), &salt_bytes)?
+                    .to_string();
+                let hash_bytes = argon2::PasswordHash::new(&password_hash)
+                    .ok()
+                    .and_then(|p| p.hash)
+                    .map(|h| h.as_bytes().to_vec())
+                    .unwrap_or_default();
                 let key_material = &hash_bytes[..32.min(hash_bytes.len())];
-                
+
                 let kb = *blake3::hash(key_material).as_bytes();
                 let keyed = blake3::keyed_hash(&kb, &manifest_bytes);
                 let expected_sig = hex::encode(keyed.as_bytes());
-                
-                let sig_match = subtle_constant_time_eq(expected_sig.as_bytes(), seal.signature.as_ref().unwrap_or(&String::new()).as_bytes());
+
+                let sig_match = subtle_constant_time_eq(
+                    expected_sig.as_bytes(),
+                    seal.signature.as_ref().unwrap_or(&String::new()).as_bytes(),
+                );
                 (manifest_valid && sig_match, sig_match)
             }
             SealMode::Aes256Gcm => {
                 let passphrase = input.passphrase.ok_or(SealError::PassphraseRequired)?;
                 let (key_material, _) = self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
-                
+
                 let key = GenericArray::from_slice(&key_material[..32]);
                 let cipher = Aes256Gcm::new(key);
-                
+
                 let nonce_slice = GenericArray::from_slice(&[0u8; 12]);
-                let decrypted = cipher.decrypt(nonce_slice, &manifest_bytes)
+                let decrypted = cipher
+                    .decrypt(nonce_slice, &manifest_bytes)
                     .map_err(|_| SealError::DecryptionFailed)?;
-                
+
                 let decrypted_hash = self.compute_manifest_hash(&decrypted, &seal.mode);
-                let sig_match = subtle_constant_time_eq(decrypted_hash.as_bytes(), seal.manifest_hash.as_bytes());
+                let sig_match = subtle_constant_time_eq(
+                    decrypted_hash.as_bytes(),
+                    seal.manifest_hash.as_bytes(),
+                );
                 (manifest_valid && sig_match, sig_match)
             }
         };
 
-        let overall_valid = seal_valid && manifest_valid && merkle_valid && (files_missing == 0 && files_modified == 0);
+        let overall_valid = seal_valid
+            && manifest_valid
+            && merkle_valid
+            && (files_missing == 0 && files_modified == 0);
 
         Ok(VerificationResult {
             overall_valid,
@@ -385,27 +433,51 @@ impl SealEngine {
         }
     }
 
-    fn derive_hmac_key(&self, passphrase: &str, hash_algo: HashAlgorithm) -> Result<(Vec<u8>, String), SealError> {
+    fn derive_hmac_key(
+        &self,
+        passphrase: &str,
+        hash_algo: HashAlgorithm,
+    ) -> Result<(Vec<u8>, String), SealError> {
         let salt = SaltString::generate(&mut OsRng);
         let argon2 = Argon2::default();
-        let password_hash = argon2.hash_password(passphrase.as_bytes(), &salt)?.to_string();
-        
-        let hash_bytes = argon2::PasswordHash::new(&password_hash).ok().and_then(|p| p.hash).map(|h| h.as_bytes().to_vec()).unwrap_or_default();
+        let password_hash = argon2
+            .hash_password(passphrase.as_bytes(), &salt)?
+            .to_string();
+
+        let hash_bytes = argon2::PasswordHash::new(&password_hash)
+            .ok()
+            .and_then(|p| p.hash)
+            .map(|h| h.as_bytes().to_vec())
+            .unwrap_or_default();
         let key_material = &hash_bytes[..32.min(hash_bytes.len())];
-        
+
         Ok((key_material.to_vec(), salt.to_string()))
     }
 
-    fn verify_hmac_key(&self, passphrase: &str, seal: &SealMetadata, hash_algo: HashAlgorithm) -> Result<Vec<u8>, SealError> {
-        let salt = seal.passphrase_salt.as_ref().ok_or(SealError::MissingPassphraseSalt)?;
+    fn verify_hmac_key(
+        &self,
+        passphrase: &str,
+        seal: &SealMetadata,
+        hash_algo: HashAlgorithm,
+    ) -> Result<Vec<u8>, SealError> {
+        let salt = seal
+            .passphrase_salt
+            .as_ref()
+            .ok_or(SealError::MissingPassphraseSalt)?;
         let salt_string = SaltString::from_b64(salt)?;
-        
+
         let argon2 = Argon2::default();
-        let password_hash = argon2.hash_password(passphrase.as_bytes(), &salt_string)?.to_string();
-        
-        let hash_bytes = argon2::PasswordHash::new(&password_hash).ok().and_then(|p| p.hash).map(|h| h.as_bytes().to_vec()).unwrap_or_default();
+        let password_hash = argon2
+            .hash_password(passphrase.as_bytes(), &salt_string)?
+            .to_string();
+
+        let hash_bytes = argon2::PasswordHash::new(&password_hash)
+            .ok()
+            .and_then(|p| p.hash)
+            .map(|h| h.as_bytes().to_vec())
+            .unwrap_or_default();
         let key_material = &hash_bytes[..32.min(hash_bytes.len())];
-        
+
         Ok(key_material.to_vec())
     }
 }
@@ -450,18 +522,18 @@ pub enum SealError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::SqliteStorage;
     use crate::crypto::keys::KeyManager;
+    use crate::storage::SqliteStorage;
+    use chrono::Utc;
     use std::sync::Arc;
     use uuid::Uuid;
-    use chrono::Utc;
 
     #[test]
     fn test_compute_manifest_hash() {
         let storage = Arc::new(SqliteStorage::new().unwrap());
         let key_manager = Arc::new(KeyManager::new(storage.clone()).unwrap());
         let engine = SealEngine::new(key_manager, storage);
-        
+
         let data = b"test manifest";
         let hash = engine.compute_manifest_hash(data, &SealMode::StandardSha256);
         assert!(!hash.is_empty());
@@ -473,8 +545,10 @@ mod tests {
         let storage = Arc::new(SqliteStorage::new().unwrap());
         let key_manager = Arc::new(KeyManager::new(storage.clone()).unwrap());
         let engine = SealEngine::new(key_manager, storage);
-        
-        let (key, salt) = engine.derive_hmac_key("test passphrase", HashAlgorithm::Sha256).unwrap();
+
+        let (key, salt) = engine
+            .derive_hmac_key("test passphrase", HashAlgorithm::Sha256)
+            .unwrap();
         assert_eq!(key.len(), 32);
         assert!(!salt.is_empty());
     }

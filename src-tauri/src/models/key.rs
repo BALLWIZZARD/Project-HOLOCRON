@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum KeyType {
@@ -21,8 +21,12 @@ pub enum KeyAlgorithm {
 impl KeyAlgorithm {
     pub fn key_type(&self) -> KeyType {
         match self {
-            KeyAlgorithm::HmacSha256 | KeyAlgorithm::HmacSha512 | KeyAlgorithm::HmacBlake3 => KeyType::Symmetric,
-            KeyAlgorithm::Ed25519 | KeyAlgorithm::Rsa2048 | KeyAlgorithm::Rsa4096 => KeyType::Asymmetric,
+            KeyAlgorithm::HmacSha256 | KeyAlgorithm::HmacSha512 | KeyAlgorithm::HmacBlake3 => {
+                KeyType::Symmetric
+            }
+            KeyAlgorithm::Ed25519 | KeyAlgorithm::Rsa2048 | KeyAlgorithm::Rsa4096 => {
+                KeyType::Asymmetric
+            }
         }
     }
 }

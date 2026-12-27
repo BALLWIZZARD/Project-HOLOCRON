@@ -1,5 +1,5 @@
-pub mod paths;
 pub mod errors;
+pub mod paths;
 
-pub use paths::*;
 pub use errors::*;
+pub use paths::*;

@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum SignatureAlgorithm {
@@ -32,10 +32,7 @@ impl SignatureAlgorithm {
     }
 
     pub fn is_asymmetric(&self) -> bool {
-        matches!(
-            self,
-            SignatureAlgorithm::Ed25519 | SignatureAlgorithm::RsaPssSha256
-        )
+        matches!(self, SignatureAlgorithm::Ed25519 | SignatureAlgorithm::RsaPssSha256)
     }
 }
 

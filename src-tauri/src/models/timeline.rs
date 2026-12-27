@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum TimestampSource {
@@ -95,7 +95,9 @@ impl TimelineSortMode {
             "chronological" | "chrono" | "all" => Some(Self::Chronological),
             "creation" | "created" | "filesystem-created" => Some(Self::Creation),
             "capture" | "captured" | "exif" => Some(Self::Capture),
-            "document-date" | "document_date" | "documentdate" | "document" => Some(Self::DocumentDate),
+            "document-date" | "document_date" | "documentdate" | "document" => {
+                Some(Self::DocumentDate)
+            }
             _ => None,
         }
     }

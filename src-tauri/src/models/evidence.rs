@@ -1,10 +1,10 @@
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-use chrono::{DateTime, Utc};
-use std::collections::HashMap;
 use super::hash::HashRecord;
-use super::signature::SignatureRecord;
 use super::redaction::RedactionRecord;
+use super::signature::SignatureRecord;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EvidenceItem {
@@ -115,7 +115,7 @@ impl EvidenceItem {
     ) -> Self {
         let now = Utc::now();
         let id = Uuid::now_v7().to_string();
-        
+
         Self {
             id,
             project_id,

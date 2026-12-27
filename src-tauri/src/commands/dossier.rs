@@ -1,17 +1,17 @@
-use tauri::State;
-use std::sync::Arc;
-use base64::{Engine as _, engine::general_purpose};
-use crate::models::dossier::{DossierExport, DossierFormat, DossierTemplate, DossierPackageResult};
+use crate::engines::dossier::{DossierEngine, DossierPackageData, DossierPreviewImage};
+use crate::engines::gaps::GapEngine;
+use crate::engines::manifest::ManifestEngine;
+use crate::engines::seal::SealEngine;
+use crate::engines::timeline::TimelineEngine;
+use crate::models::dossier::{DossierExport, DossierFormat, DossierPackageResult, DossierTemplate};
 use crate::models::evidence::EvidenceItem;
 use crate::models::manifest::{Manifest, ManifestFormat};
 use crate::models::seal::{CreateSealRequest, SealMode};
-use crate::engines::dossier::{DossierEngine, DossierPackageData, DossierPreviewImage};
-use crate::engines::manifest::ManifestEngine;
-use crate::engines::timeline::TimelineEngine;
-use crate::engines::gaps::GapEngine;
-use crate::engines::seal::SealEngine;
 use crate::storage::sqlite::SqliteStorage;
 use crate::utils::paths::get_app_data_dir;
+use base64::{engine::general_purpose, Engine as _};
+use std::sync::Arc;
+use tauri::State;
 
 #[tauri::command]
 pub async fn create_dossier(
@@ -26,8 +26,18 @@ pub async fn create_dossier(
     dossier_engine: State<'_, Arc<DossierEngine>>,
 ) -> Result<DossierExport, String> {
     let fmt = format.parse::<DossierFormat>().map_err(|e| e.to_string())?;
-    let dossier = dossier_engine.create_dossier(project_id, name, template_id, fmt, created_by, output_path, evidence_ids);
-    storage.create_dossier(&dossier).map_err(|e| e.to_string())?;
+    let dossier = dossier_engine.create_dossier(
+        project_id,
+        name,
+        template_id,
+        fmt,
+        created_by,
+        output_path,
+        evidence_ids,
+    );
+    storage
+        .create_dossier(&dossier)
+        .map_err(|e| e.to_string())?;
     Ok(dossier)
 }
 
@@ -44,7 +54,9 @@ pub async fn list_dossiers(
     project_id: String,
     storage: State<'_, Arc<SqliteStorage>>,
 ) -> Result<Vec<DossierExport>, String> {
-    storage.list_dossiers(&project_id).map_err(|e| e.to_string())
+    storage
+        .list_dossiers(&project_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -62,26 +74,43 @@ pub async fn export_dossier(
     storage: State<'_, Arc<SqliteStorage>>,
     dossier_engine: State<'_, Arc<DossierEngine>>,
 ) -> Result<(), String> {
-    let dossier = storage.get_dossier(&dossier_id).map_err(|e| e.to_string())?.ok_or("Dossier not found")?;
+    let dossier = storage
+        .get_dossier(&dossier_id)
+        .map_err(|e| e.to_string())?
+        .ok_or("Dossier not found")?;
     let mut dossier = dossier;
-    
-    let evidence = storage.list_evidence(&dossier.project_id).map_err(|e| e.to_string())?;
-    let filtered_evidence: Vec<_> = evidence.into_iter().filter(|e| dossier.evidence_ids.contains(&e.id)).collect();
-    
+
+    let evidence = storage
+        .list_evidence(&dossier.project_id)
+        .map_err(|e| e.to_string())?;
+    let filtered_evidence: Vec<_> = evidence
+        .into_iter()
+        .filter(|e| dossier.evidence_ids.contains(&e.id))
+        .collect();
+
     let manifest = if let Some(manifest_id) = &dossier.manifest_id {
-        storage.get_manifest(manifest_id).map_err(|e| e.to_string())?
+        storage
+            .get_manifest(manifest_id)
+            .map_err(|e| e.to_string())?
     } else {
         None
     };
-    
+
     let templates = dossier_engine.get_default_templates();
-    let template = templates.iter().find(|t| t.id == dossier.template_id).ok_or("Template not found")?;
-    
-    dossier_engine.export_dossier(&mut dossier, &filtered_evidence, manifest.as_ref(), template).map_err(|e| e.to_string())?;
-    
+    let template = templates
+        .iter()
+        .find(|t| t.id == dossier.template_id)
+        .ok_or("Template not found")?;
+
+    dossier_engine
+        .export_dossier(&mut dossier, &filtered_evidence, manifest.as_ref(), template)
+        .map_err(|e| e.to_string())?;
+
     // Update dossier with output path
-    storage.create_dossier(&dossier).map_err(|e| e.to_string())?;
-    
+    storage
+        .create_dossier(&dossier)
+        .map_err(|e| e.to_string())?;
+
     Ok(())
 }
 
@@ -92,23 +121,17 @@ pub async fn get_templates() -> Result<Vec<DossierTemplate>, String> {
 }
 
 #[tauri::command]
-pub async fn create_template(
-    template: DossierTemplate,
-) -> Result<DossierTemplate, String> {
+pub async fn create_template(template: DossierTemplate) -> Result<DossierTemplate, String> {
     Ok(template)
 }
 
 #[tauri::command]
-pub async fn update_template(
-    template: DossierTemplate,
-) -> Result<DossierTemplate, String> {
+pub async fn update_template(template: DossierTemplate) -> Result<DossierTemplate, String> {
     Ok(template)
 }
 
 #[tauri::command]
-pub async fn delete_template(
-    id: String,
-) -> Result<(), String> {
+pub async fn delete_template(id: String) -> Result<(), String> {
     Ok(())
 }
 
@@ -131,20 +154,34 @@ pub async fn export_dossier_package(
     timeline_engine: State<'_, Arc<TimelineEngine>>,
     seal_engine: State<'_, Arc<SealEngine>>,
 ) -> Result<DossierPackageResult, String> {
-    let created_by = created_by.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "user".to_string());
-    let project = storage.get_project(&project_id).map_err(|e| e.to_string())?
+    let created_by = created_by
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "user".to_string());
+    let project = storage
+        .get_project(&project_id)
+        .map_err(|e| e.to_string())?
         .ok_or("Project not found")?;
-    let dossier_name = dossier_name.filter(|s| !s.trim().is_empty())
+    let dossier_name = dossier_name
+        .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| format!("{} Dossier", project.name));
 
-    let mut evidence = storage.list_evidence(&project_id).map_err(|e| e.to_string())?;
+    let mut evidence = storage
+        .list_evidence(&project_id)
+        .map_err(|e| e.to_string())?;
     evidence.sort_by(|a, b| a.created_at.cmp(&b.created_at));
 
     let timeline = timeline_engine.build_timeline(project_id.clone(), &evidence);
-    let orphan_ids: Vec<String> = evidence.iter()
+    let orphan_ids: Vec<String> = evidence
+        .iter()
         .filter(|e| !std::path::Path::new(&e.stored_path).exists())
-        .map(|e| e.id.clone()).collect();
-    let gap_report = GapEngine::new().detect_gaps_with_orphans(project_id.clone(), &timeline, &evidence, &orphan_ids);
+        .map(|e| e.id.clone())
+        .collect();
+    let gap_report = GapEngine::new().detect_gaps_with_orphans(
+        project_id.clone(),
+        &timeline,
+        &evidence,
+        &orphan_ids,
+    );
 
     // Manifest over current evidence (persisted so the seal engine can read it).
     let manifest_engine = ManifestEngine::new();
@@ -165,25 +202,44 @@ pub async fn export_dossier_package(
         );
     }
     manifest_engine.finalize_manifest(&mut manifest, &created_by);
-    storage.create_manifest(&manifest).map_err(|e| e.to_string())?;
+    storage
+        .create_manifest(&manifest)
+        .map_err(|e| e.to_string())?;
 
     // Seal (unless explicitly "none").
-    let mode_str = seal_mode.as_deref().unwrap_or("standard-sha256").trim().to_lowercase();
+    let mode_str = seal_mode
+        .as_deref()
+        .unwrap_or("standard-sha256")
+        .trim()
+        .to_lowercase();
     let (seal, manifest_json) = if mode_str == "none" {
-        let json = manifest_engine.export_manifest(&manifest, ManifestFormat::Json).map_err(|e| e.to_string())?;
+        let json = manifest_engine
+            .export_manifest(&manifest, ManifestFormat::Json)
+            .map_err(|e| e.to_string())?;
         (None, json)
     } else {
-        let mode = if mode_str == "hmac-sha256" || mode_str == "hmacsha256" { SealMode::HmacSha256 } else { SealMode::StandardSha256 };
-        if mode == SealMode::HmacSha256 && seal_passphrase.as_deref().map(|s| s.is_empty()).unwrap_or(true) {
+        let mode = if mode_str == "hmac-sha256" || mode_str == "hmacsha256" {
+            SealMode::HmacSha256
+        } else {
+            SealMode::StandardSha256
+        };
+        if mode == SealMode::HmacSha256
+            && seal_passphrase
+                .as_deref()
+                .map(|s| s.is_empty())
+                .unwrap_or(true)
+        {
             return Err("A passphrase is required for HMAC-SHA256 sealing".to_string());
         }
-        let resp = seal_engine.create_seal(CreateSealRequest {
-            project_id: project_id.clone(),
-            manifest_id: manifest.id.clone(),
-            mode,
-            passphrase: seal_passphrase,
-            sealed_by: created_by.clone(),
-        }).map_err(|e| e.to_string())?;
+        let resp = seal_engine
+            .create_seal(CreateSealRequest {
+                project_id: project_id.clone(),
+                manifest_id: manifest.id.clone(),
+                mode,
+                passphrase: seal_passphrase,
+                sealed_by: created_by.clone(),
+            })
+            .map_err(|e| e.to_string())?;
         (Some(resp.seal), resp.sealed_manifest_json)
     };
     let manifest_hash = crate::engines::hashing::HashingEngine::new()
@@ -192,11 +248,19 @@ pub async fn export_dossier_package(
 
     // Preview images (embedded in HTML; capped to keep dossiers usable).
     let mut previews = Vec::new();
-    for e in evidence.iter().filter(|e| e.mime_type.starts_with("image/")) {
+    for e in evidence
+        .iter()
+        .filter(|e| e.mime_type.starts_with("image/"))
+    {
         let (data_url, omitted) = match std::fs::read(&e.stored_path) {
-            Ok(bytes) if (bytes.len() as u64) <= MAX_PREVIEW_BYTES => {
-                (Some(format!("data:{};base64,{}", e.mime_type, general_purpose::STANDARD.encode(&bytes))), None)
-            }
+            Ok(bytes) if (bytes.len() as u64) <= MAX_PREVIEW_BYTES => (
+                Some(format!(
+                    "data:{};base64,{}",
+                    e.mime_type,
+                    general_purpose::STANDARD.encode(&bytes)
+                )),
+                None,
+            ),
             Ok(_) => (None, Some("file larger than 1.5 MB — omitted from HTML".to_string())),
             Err(_) => (None, Some("stored file missing".to_string())),
         };
@@ -233,7 +297,9 @@ pub async fn export_dossier_package(
 
     let out_dir = match output_dir.filter(|s| !s.trim().is_empty()) {
         Some(d) => std::path::PathBuf::from(d),
-        None => get_app_data_dir().ok_or("Failed to resolve app data directory")?.join("Export"),
+        None => get_app_data_dir()
+            .ok_or("Failed to resolve app data directory")?
+            .join("Export"),
     };
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
     let html_path = out_dir.join("ProjectHolocron_Dossier.html");

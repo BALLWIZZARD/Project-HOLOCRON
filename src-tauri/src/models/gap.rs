@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum GapType {
@@ -46,13 +46,19 @@ impl GapType {
             "custody" | "custodybreak" => Some(Self::Custody),
             "metadata" | "missingmetadata" => Some(Self::Metadata),
             "redundancy" => Some(Self::Redundancy),
-            "missing-description" | "missingdescription" | "description" => Some(Self::MissingDescription),
+            "missing-description" | "missingdescription" | "description" => {
+                Some(Self::MissingDescription)
+            }
             "missing-category" | "missingcategory" | "category" => Some(Self::MissingCategory),
             "duplicate-hash" | "duplicatehash" | "duplicate" => Some(Self::DuplicateHash),
             "orphan-file" | "orphanfile" | "orphan" => Some(Self::OrphanFile),
-            "missing-proof-chain" | "missingproofchain" | "proof-chain" | "proofchain" => Some(Self::MissingProofChain),
+            "missing-proof-chain" | "missingproofchain" | "proof-chain" | "proofchain" => {
+                Some(Self::MissingProofChain)
+            }
             "missing-proof" | "missingproof" => Some(Self::MissingProof),
-            "unverified-evidence" | "unverifiedevidence" | "unverified" => Some(Self::UnverifiedEvidence),
+            "unverified-evidence" | "unverifiedevidence" | "unverified" => {
+                Some(Self::UnverifiedEvidence)
+            }
             _ => None,
         }
     }

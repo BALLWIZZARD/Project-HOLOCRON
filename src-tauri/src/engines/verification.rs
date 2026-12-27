@@ -1,6 +1,10 @@
-use crate::models::{HashRecord, SignatureRecord, SignatureVerificationResult, HashVerificationResult, Manifest, ManifestValidationResult, EntryValidationResult, TimestampSource, TimelineEvent, TimelineEventType};
-use crate::engines::{HashingEngine, HmacEngine, ManifestEngine};
 use crate::crypto::keys::KeyManager;
+use crate::engines::{HashingEngine, HmacEngine, ManifestEngine};
+use crate::models::{
+    EntryValidationResult, HashRecord, HashVerificationResult, Manifest, ManifestValidationResult,
+    SignatureRecord, SignatureVerificationResult, TimelineEvent, TimelineEventType,
+    TimestampSource,
+};
 
 pub struct VerificationEngine {
     hashing_engine: HashingEngine,
@@ -25,12 +29,19 @@ impl VerificationEngine {
         hash_records
             .iter()
             .map(|record| {
-                let result = self.hashing_engine.verify_hash(evidence_path, record.algorithm, &record.digest);
+                let result = self.hashing_engine.verify_hash(
+                    evidence_path,
+                    record.algorithm,
+                    &record.digest,
+                );
                 HashVerificationResult {
                     evidence_id: record.evidence_id.clone(),
                     algorithm: record.algorithm,
                     expected_digest: record.digest.clone(),
-                    actual_digest: result.as_ref().map(|_| record.digest.clone()).unwrap_or_default(),
+                    actual_digest: result
+                        .as_ref()
+                        .map(|_| record.digest.clone())
+                        .unwrap_or_default(),
                     matches: result.unwrap_or(false),
                     verified_at: chrono::Utc::now(),
                 }
@@ -47,7 +58,9 @@ impl VerificationEngine {
         signatures
             .iter()
             .map(|sig| {
-                let result = self.hmac_engine.verify_signature_record(key_manager, sig, payload);
+                let result = self
+                    .hmac_engine
+                    .verify_signature_record(key_manager, sig, payload);
                 let (valid, error) = match result {
                     Ok(v) => (v, None),
                     Err(e) => (false, Some(e.to_string())),
@@ -66,7 +79,7 @@ impl VerificationEngine {
 
     pub fn verify_manifest(&self, manifest: &Manifest) -> ManifestValidationResult {
         let mut entry_results = Vec::new();
-        
+
         for entry in &manifest.entries {
             let mut errors = Vec::new();
             let mut hash_valid = true;
@@ -97,7 +110,10 @@ impl VerificationEngine {
 
         ManifestValidationResult {
             manifest_id: manifest.id.clone(),
-            valid: entry_results.iter().all(|e| e.hash_valid && e.custody_intact) && merkle_valid,
+            valid: entry_results
+                .iter()
+                .all(|e| e.hash_valid && e.custody_intact)
+                && merkle_valid,
             entry_results,
             merkle_valid,
             signature_results,
@@ -120,7 +136,7 @@ impl VerificationEngine {
                 &std::path::Path::new(&evidence.stored_path),
                 &evidence.hash_records,
             );
-            
+
             for result in hash_results {
                 total_checked += 1;
                 if result.matches {
@@ -129,8 +145,10 @@ impl VerificationEngine {
                     issues.push(VerificationIssue {
                         evidence_id: evidence.id.clone(),
                         issue_type: "hash_mismatch".to_string(),
-                        description: format!("Hash mismatch for algorithm {:?}: expected {}, got {}", 
-                            result.algorithm, result.expected_digest, result.actual_digest),
+                        description: format!(
+                            "Hash mismatch for algorithm {:?}: expected {}, got {}",
+                            result.algorithm, result.expected_digest, result.actual_digest
+                        ),
                         severity: VerificationSeverity::Critical,
                     });
                 }
@@ -218,14 +236,14 @@ mod tests {
         let engine = VerificationEngine::new();
         let mut file = tempfile::NamedTempFile::new().unwrap();
         std::io::Write::write_all(&mut file, b"test data").unwrap();
-        
+
         let hash = HashRecord::new(
             "evidence-1".to_string(),
             HashAlgorithm::Blake3,
             "wrong_hash".to_string(),
             "user".to_string(),
         );
-        
+
         let results = engine.verify_evidence_hashes(file.path(), &[hash]);
         assert_eq!(results.len(), 1);
         assert!(!results[0].matches);

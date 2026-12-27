@@ -10,6 +10,7 @@ use std::sync::Arc;
 use commands::{
     dossier, evidence, gaps, hashing, manifest, redaction, seal, signing, timeline, verification,
 };
+use crypto::keys::KeyManager;
 use engines::{
     dossier::DossierEngine, gaps::GapEngine, hashing::HashingEngine, hmac::HmacEngine,
     manifest::ManifestEngine, redaction::RedactionEngine, seal::SealEngine,
@@ -17,7 +18,6 @@ use engines::{
 };
 use models::Project;
 use storage::sqlite::SqliteStorage;
-use crypto::keys::KeyManager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,9 +28,9 @@ pub fn run() {
     // One-time migration of pre-rebrand user data (see utils::paths).
     utils::paths::migrate_legacy_data_dir();
 
-    let storage = Arc::new(SqliteStorage::new().unwrap_or_else(|e| {
-        panic!("Failed to initialize storage: {e}")
-    }));
+    let storage = Arc::new(
+        SqliteStorage::new().unwrap_or_else(|e| panic!("Failed to initialize storage: {e}")),
+    );
 
     let hashing_engine = Arc::new(HashingEngine::new());
     let hmac_engine = Arc::new(HmacEngine::new());
@@ -40,9 +40,10 @@ pub fn run() {
     let gap_engine = Arc::new(GapEngine::new());
     let redaction_engine = Arc::new(RedactionEngine::new());
     let dossier_engine = Arc::new(DossierEngine::new());
-    let key_manager = Arc::new(KeyManager::new(storage.clone()).unwrap_or_else(|e| {
-        panic!("Failed to initialize key manager: {e}")
-    }));
+    let key_manager = Arc::new(
+        KeyManager::new(storage.clone())
+            .unwrap_or_else(|e| panic!("Failed to initialize key manager: {e}")),
+    );
     let seal_engine = Arc::new(SealEngine::new(key_manager.clone(), storage.clone()));
 
     tauri::Builder::default()

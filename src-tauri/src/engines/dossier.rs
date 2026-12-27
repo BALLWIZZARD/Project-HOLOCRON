@@ -1,8 +1,11 @@
-use std::collections::HashMap;
-use chrono::{DateTime, Utc};
-use crate::models::{DossierExport, DossierFormat, DossierTemplate, DossierSection, DossierSectionType, WatermarkConfig, Manifest, EvidenceItem, Project, Timeline, GapReport, RedactionRecord};
-use crate::models::seal::SealMetadata;
 use crate::engines::ManifestEngine;
+use crate::models::seal::SealMetadata;
+use crate::models::{
+    DossierExport, DossierFormat, DossierSection, DossierSectionType, DossierTemplate,
+    EvidenceItem, GapReport, Manifest, Project, RedactionRecord, Timeline, WatermarkConfig,
+};
+use chrono::{DateTime, Utc};
+use std::collections::HashMap;
 
 pub struct DossierEngine;
 
@@ -21,7 +24,15 @@ impl DossierEngine {
         output_path: String,
         evidence_ids: Vec<String>,
     ) -> DossierExport {
-        DossierExport::new(project_id, name, template_id, format, created_by, output_path, evidence_ids)
+        DossierExport::new(
+            project_id,
+            name,
+            template_id,
+            format,
+            created_by,
+            output_path,
+            evidence_ids,
+        )
     }
 
     pub fn export_dossier(
@@ -47,7 +58,7 @@ impl DossierEngine {
         template: &DossierTemplate,
     ) -> Result<(), DossierError> {
         let handlebars = handlebars::Handlebars::new();
-        
+
         let data = serde_json::json!({
             "dossier": dossier,
             "evidence": evidence,
@@ -67,7 +78,8 @@ impl DossierEngine {
     }
 
     fn generate_default_html(&self, data: &serde_json::Value) -> Result<String, DossierError> {
-        let html = format!(r#"<!DOCTYPE html>
+        let html = format!(
+            r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -135,24 +147,37 @@ impl DossierEngine {
     }
 
     fn generate_evidence_rows(&self, evidence: &[serde_json::Value]) -> String {
-        evidence.iter().enumerate().map(|(i, e)| {
-            format!(r#"<tr>
+        evidence
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                format!(
+                    r#"<tr>
                 <td>{}</td>
                 <td>{}</td>
                 <td>{}</td>
                 <td>{}</td>
                 <td>{}</td>
             </tr>"#,
-                i + 1,
-                e["name"].as_str().unwrap_or(""),
-                e["mime_type"].as_str().unwrap_or(""),
-                e["size"].as_u64().unwrap_or(0),
-                e["hash_records"].as_array().unwrap_or(&vec![]).iter()
-                    .map(|h| format!("{}: {}", h["algorithm"].as_str().unwrap_or(""), &h["digest"].as_str().unwrap_or("")[..16]))
-                    .collect::<Vec<_>>()
-                    .join("<br>")
-            )
-        }).collect::<Vec<_>>().join("\n")
+                    i + 1,
+                    e["name"].as_str().unwrap_or(""),
+                    e["mime_type"].as_str().unwrap_or(""),
+                    e["size"].as_u64().unwrap_or(0),
+                    e["hash_records"]
+                        .as_array()
+                        .unwrap_or(&vec![])
+                        .iter()
+                        .map(|h| format!(
+                            "{}: {}",
+                            h["algorithm"].as_str().unwrap_or(""),
+                            &h["digest"].as_str().unwrap_or("")[..16]
+                        ))
+                        .collect::<Vec<_>>()
+                        .join("<br>")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn export_json(
@@ -180,8 +205,8 @@ impl DossierEngine {
         manifest: Option<&Manifest>,
         template: &DossierTemplate,
     ) -> Result<(), DossierError> {
-        use zip::write::FileOptions;
         use std::io::Write;
+        use zip::write::FileOptions;
 
         let file = std::fs::File::create(&dossier.output_path)?;
         let mut zip = zip::ZipWriter::new(file);
@@ -234,7 +259,12 @@ impl DossierEngine {
             settings: Default::default(),
         };
         let manifest = manifest.cloned().unwrap_or_else(|| {
-            let mut m = Manifest::new(dossier.project_id.clone(), dossier.name.clone(), dossier.created_by.clone(), crate::models::manifest::ManifestFormat::Json);
+            let mut m = Manifest::new(
+                dossier.project_id.clone(),
+                dossier.name.clone(),
+                dossier.created_by.clone(),
+                crate::models::manifest::ManifestFormat::Json,
+            );
             m.id = dossier.manifest_id.clone().unwrap_or_default();
             m
         });
@@ -285,7 +315,10 @@ impl DossierEngine {
     pub fn render_html(data: &DossierPackageData) -> String {
         let mut s = String::with_capacity(64 * 1024);
         s.push_str("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
-        s.push_str(&format!("<title>Project Holocron Dossier — {}</title>\n", esc(&data.dossier_name)));
+        s.push_str(&format!(
+            "<title>Project Holocron Dossier — {}</title>\n",
+            esc(&data.dossier_name)
+        ));
         s.push_str(HTML_CSS);
         s.push_str("</head>\n<body>\n");
 
@@ -296,15 +329,41 @@ impl DossierEngine {
         s.push_str(&format!("<p class=\"subtitle\">Evidence Dossier</p>\n"));
         s.push_str("<table class=\"cover-meta\">\n");
         s.push_str(&format!("<tr><th>Project</th><td>{}</td></tr>\n", esc(&data.project.name)));
-        s.push_str(&format!("<tr><th>Project ID</th><td class=\"mono\">{}</td></tr>\n", esc(&data.project.id)));
-        s.push_str(&format!("<tr><th>Generated</th><td>{} ({} by {})</td></tr>\n", fmt_dt(data.generated_at), data.generated_at.to_rfc3339(), esc(&data.created_by)));
+        s.push_str(&format!(
+            "<tr><th>Project ID</th><td class=\"mono\">{}</td></tr>\n",
+            esc(&data.project.id)
+        ));
+        s.push_str(&format!(
+            "<tr><th>Generated</th><td>{} ({} by {})</td></tr>\n",
+            fmt_dt(data.generated_at),
+            data.generated_at.to_rfc3339(),
+            esc(&data.created_by)
+        ));
         s.push_str(&format!("<tr><th>Evidence items</th><td>{}</td></tr>\n", data.evidence.len()));
-        s.push_str(&format!("<tr><th>Readiness</th><td>{} / 100 — {}</td></tr>\n", data.gap_report.readiness_score, esc(data.gap_report.readiness_level.as_str())));
-        s.push_str(&format!("<tr><th>Open gaps</th><td>{}</td></tr>\n", data.gap_report.summary.unresolved));
-        s.push_str(&format!("<tr><th>Seal type</th><td>{}</td></tr>\n", esc(&seal_type_label(data.seal.as_ref()))));
+        s.push_str(&format!(
+            "<tr><th>Readiness</th><td>{} / 100 — {}</td></tr>\n",
+            data.gap_report.readiness_score,
+            esc(data.gap_report.readiness_level.as_str())
+        ));
+        s.push_str(&format!(
+            "<tr><th>Open gaps</th><td>{}</td></tr>\n",
+            data.gap_report.summary.unresolved
+        ));
+        s.push_str(&format!(
+            "<tr><th>Seal type</th><td>{}</td></tr>\n",
+            esc(&seal_type_label(data.seal.as_ref()))
+        ));
         s.push_str(&format!("<tr><th>Manifest SHA-256-file hash (Blake3 of manifest.json)</th><td class=\"mono\">{}</td></tr>\n", esc(&data.manifest_hash)));
         s.push_str("</table>\n");
-        if data.gap_report.summary.by_severity.get(&crate::models::gap::GapSeverity::Critical).copied().unwrap_or(0) > 0 {
+        if data
+            .gap_report
+            .summary
+            .by_severity
+            .get(&crate::models::gap::GapSeverity::Critical)
+            .copied()
+            .unwrap_or(0)
+            > 0
+        {
             s.push_str("<p class=\"alert alert-danger\">This dossier contains <strong>critical readiness gaps</strong>. Review the Readiness and Gap Report sections before relying on it.</p>\n");
         }
         s.push_str("<p class=\"cover-note\">This dossier was generated entirely offline by Project Holocron. It does not modify any evidence. The accompanying <code>ProjectHolocron_Dossier.pdf</code> is the printable rendition and <code>manifest.json</code> is the machine-verifiable integrity record.</p>\n");
@@ -319,22 +378,42 @@ impl DossierEngine {
 
         // 1 Cover Summary
         s.push_str("<section id=\"summary\"><h2>1. Cover Summary</h2>\n");
-        s.push_str(&format!("<p>{}</p>\n", esc(data.project.description.as_deref().unwrap_or("No project description provided."))));
+        s.push_str(&format!(
+            "<p>{}</p>\n",
+            esc(data
+                .project
+                .description
+                .as_deref()
+                .unwrap_or("No project description provided."))
+        ));
         let total_size: u64 = data.evidence.iter().map(|e| e.size).sum();
         let hash_count: usize = data.evidence.iter().map(|e| e.hash_records.len()).sum();
         let sig_count: usize = data.evidence.iter().map(|e| e.signatures.len()).sum();
         let custody_count: usize = data.evidence.iter().map(|e| e.chain_of_custody.len()).sum();
         let mut cat_counts: HashMap<String, usize> = HashMap::new();
-        for e in &data.evidence { *cat_counts.entry(format!("{:?}", e.category)).or_insert(0) += 1; }
+        for e in &data.evidence {
+            *cat_counts.entry(format!("{:?}", e.category)).or_insert(0) += 1;
+        }
         let mut cats: Vec<_> = cat_counts.iter().collect::<Vec<_>>();
         cats.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
-        let cat_text = cats.iter().map(|(k, v)| format!("{}: {}", esc(k), v)).collect::<Vec<_>>().join(", ");
+        let cat_text = cats
+            .iter()
+            .map(|(k, v)| format!("{}: {}", esc(k), v))
+            .collect::<Vec<_>>()
+            .join(", ");
         s.push_str("<table>\n");
         for (k, v) in [
             ("Project created".to_string(), fmt_dt(data.project.created_at)),
             ("Evidence items".to_string(), data.evidence.len().to_string()),
             ("Total evidence size".to_string(), format_bytes(total_size)),
-            ("Categories".to_string(), if cat_text.is_empty() { "—".to_string() } else { cat_text }),
+            (
+                "Categories".to_string(),
+                if cat_text.is_empty() {
+                    "—".to_string()
+                } else {
+                    cat_text
+                },
+            ),
             ("Hash records".to_string(), hash_count.to_string()),
             ("Signatures".to_string(), sig_count.to_string()),
             ("Custody entries".to_string(), custody_count.to_string()),
@@ -365,7 +444,12 @@ impl DossierEngine {
                 s.push_str(&format!("<div class=\"preview-missing\">Preview not embedded{} — see Evidence Log for “{}”.</div>\n",
                     p.omitted_reason.as_deref().map(|r| format!(" ({})", esc(r))).unwrap_or_default(), esc(&p.name)));
             }
-            s.push_str(&format!("<figcaption>{} · {} · {}</figcaption>\n</figure>\n", esc(&p.name), esc(&p.mime_type), esc(&p.evidence_id)));
+            s.push_str(&format!(
+                "<figcaption>{} · {} · {}</figcaption>\n</figure>\n",
+                esc(&p.name),
+                esc(&p.mime_type),
+                esc(&p.evidence_id)
+            ));
         }
         s.push_str("</section>\n");
 
@@ -407,11 +491,29 @@ impl DossierEngine {
                     ("Sealed at".to_string(), fmt_dt(seal.sealed_at)),
                     ("Sealed by".to_string(), esc(&seal.sealed_by)),
                     ("Manifest hash".to_string(), esc(&seal.manifest_hash)),
-                    ("Signature".to_string(), esc(seal.signature.as_deref().unwrap_or("— (standard SHA-256 mode has no keyed signature)"))),
-                    ("Passphrase salt".to_string(), esc(seal.passphrase_salt.as_deref().unwrap_or("—"))),
-                    ("Key derivation iterations".to_string(), seal.passphrase_iterations.map(|n| n.to_string()).unwrap_or_else(|| "—".to_string())),
+                    (
+                        "Signature".to_string(),
+                        esc(seal
+                            .signature
+                            .as_deref()
+                            .unwrap_or("— (standard SHA-256 mode has no keyed signature)")),
+                    ),
+                    (
+                        "Passphrase salt".to_string(),
+                        esc(seal.passphrase_salt.as_deref().unwrap_or("—")),
+                    ),
+                    (
+                        "Key derivation iterations".to_string(),
+                        seal.passphrase_iterations
+                            .map(|n| n.to_string())
+                            .unwrap_or_else(|| "—".to_string()),
+                    ),
                 ] {
-                    s.push_str(&format!("<tr><th>{}</th><td class=\"mono\">{}</td></tr>\n", esc(&k), v));
+                    s.push_str(&format!(
+                        "<tr><th>{}</th><td class=\"mono\">{}</td></tr>\n",
+                        esc(&k),
+                        v
+                    ));
                 }
                 s.push_str("</table>\n");
             }
@@ -446,7 +548,10 @@ impl DossierEngine {
             }
             s.push_str("</tbody></table>\n");
             if data.timeline.events.len() > 500 {
-                s.push_str(&format!("<p class=\"muted\">Showing first 500 of {} events.</p>\n", data.timeline.events.len()));
+                s.push_str(&format!(
+                    "<p class=\"muted\">Showing first 500 of {} events.</p>\n",
+                    data.timeline.events.len()
+                ));
             }
         }
         s.push_str("</section>\n");
@@ -454,12 +559,28 @@ impl DossierEngine {
         // 8 Readiness
         let report = &data.gap_report;
         s.push_str("<section id=\"readiness\"><h2>8. Readiness Report</h2>\n");
-        s.push_str(&format!("<p class=\"score\">{} / 100 — {}</p>\n", report.readiness_score, esc(report.readiness_level.as_str())));
-        s.push_str(&format!("<p>{} evidence item(s) checked · {} unresolved gap(s) · {} resolved.</p>\n",
-            report.evidence_count, report.summary.unresolved, report.summary.resolved));
+        s.push_str(&format!(
+            "<p class=\"score\">{} / 100 — {}</p>\n",
+            report.readiness_score,
+            esc(report.readiness_level.as_str())
+        ));
+        s.push_str(&format!(
+            "<p>{} evidence item(s) checked · {} unresolved gap(s) · {} resolved.</p>\n",
+            report.evidence_count, report.summary.unresolved, report.summary.resolved
+        ));
         s.push_str("<table>\n<thead><tr><th>Severity</th><th>Count</th></tr></thead>\n<tbody>\n");
-        for sev in [crate::models::gap::GapSeverity::Critical, crate::models::gap::GapSeverity::High, crate::models::gap::GapSeverity::Medium, crate::models::gap::GapSeverity::Low, crate::models::gap::GapSeverity::Informational] {
-            s.push_str(&format!("<tr><td>{:?}</td><td>{}</td></tr>\n", sev, report.summary.by_severity.get(&sev).copied().unwrap_or(0)));
+        for sev in [
+            crate::models::gap::GapSeverity::Critical,
+            crate::models::gap::GapSeverity::High,
+            crate::models::gap::GapSeverity::Medium,
+            crate::models::gap::GapSeverity::Low,
+            crate::models::gap::GapSeverity::Informational,
+        ] {
+            s.push_str(&format!(
+                "<tr><td>{:?}</td><td>{}</td></tr>\n",
+                sev,
+                report.summary.by_severity.get(&sev).copied().unwrap_or(0)
+            ));
         }
         s.push_str("</tbody></table>\n<p>Readiness is computed from per-item checks (description, category, hash present, custody chain, stored file present, non-duplicate hash) plus proof-chain rules (e.g. receipt without delivery evidence). Excellent ≥ 90, Good ≥ 75, Needs Work ≥ 50, otherwise Incomplete.</p>\n");
         s.push_str("</section>\n");
@@ -471,7 +592,11 @@ impl DossierEngine {
         } else {
             s.push_str("<table>\n<thead><tr><th>Severity</th><th>Type</th><th>Finding</th><th>Status</th></tr></thead>\n<tbody>\n");
             for g in &report.gaps {
-                let status = if g.resolved { "Resolved".to_string() } else { esc(g.suggested_resolution.as_deref().unwrap_or("")) };
+                let status = if g.resolved {
+                    "Resolved".to_string()
+                } else {
+                    esc(g.suggested_resolution.as_deref().unwrap_or(""))
+                };
                 s.push_str(&format!("<tr><td>{:?}</td><td>{}</td><td><strong>{}</strong><br>{}</td><td>{}</td></tr>\n",
                     g.severity, esc(g.gap_type.as_str()), esc(&g.title), esc(&g.description), status));
             }
@@ -507,7 +632,12 @@ impl DossierEngine {
         let mut used = 0.0f32;
         for line in lines {
             let h = line.size * 1.45;
-            if used + h > 842.0 - 112.0 && !pages.last().map(|p: &Vec<PdfLine>| p.is_empty()).unwrap_or(true) {
+            if used + h > 842.0 - 112.0
+                && !pages
+                    .last()
+                    .map(|p: &Vec<PdfLine>| p.is_empty())
+                    .unwrap_or(true)
+            {
                 pages.push(Vec::new());
                 used = 0.0;
             }
@@ -525,26 +655,60 @@ impl DossierEngine {
             };
         }
         let wrap = |text: &str, width: usize, out: &mut Vec<PdfLine>, size: f32, bold: bool| {
-            for chunk in wrap_text(text, width) { out.push(PdfLine { text: chunk, size, bold }); }
+            for chunk in wrap_text(text, width) {
+                out.push(PdfLine { text: chunk, size, bold });
+            }
         };
         push!("PROJECT HOLOCRON", 11.0, true);
         push!("Preserving Evidence. Protecting Truth.", 9.0, false);
         push!(&data.dossier_name, 22.0, true);
         push!("Evidence Dossier", 14.0, false);
         push!(&format!("Project: {} ({})", data.project.name, data.project.id), 10.0, false);
-        push!(&format!("Generated: {} by {}", data.generated_at.to_rfc3339(), data.created_by), 10.0, false);
-        push!(&format!("Evidence items: {}   Readiness: {} / 100 ({})   Open gaps: {}",
-            data.evidence.len(), data.gap_report.readiness_score, data.gap_report.readiness_level.as_str(), data.gap_report.summary.unresolved), 10.0, false);
+        push!(
+            &format!("Generated: {} by {}", data.generated_at.to_rfc3339(), data.created_by),
+            10.0,
+            false
+        );
+        push!(
+            &format!(
+                "Evidence items: {}   Readiness: {} / 100 ({})   Open gaps: {}",
+                data.evidence.len(),
+                data.gap_report.readiness_score,
+                data.gap_report.readiness_level.as_str(),
+                data.gap_report.summary.unresolved
+            ),
+            10.0,
+            false
+        );
         push!(&format!("Seal type: {}", seal_type_label(data.seal.as_ref())), 10.0, false);
-        push!(&format!("Manifest ID: {}   Merkle root: {}", data.manifest.id, data.manifest.merkle_root.as_deref().unwrap_or("—")), 9.0, false);
+        push!(
+            &format!(
+                "Manifest ID: {}   Merkle root: {}",
+                data.manifest.id,
+                data.manifest.merkle_root.as_deref().unwrap_or("—")
+            ),
+            9.0,
+            false
+        );
         push!("Companion files: ProjectHolocron_Dossier.html (embedded preview images) · manifest.json (verifiable integrity record)", 9.0, false);
         push!("", 10.0, false);
         push!("Table of Contents", 13.0, true);
-        for (i, (_, t)) in TOC_ENTRIES.iter().enumerate() { push!(&format!("{}. {}", i + 1, t), 10.0, false); }
+        for (i, (_, t)) in TOC_ENTRIES.iter().enumerate() {
+            push!(&format!("{}. {}", i + 1, t), 10.0, false);
+        }
         push!("", 10.0, false);
 
         push!("1. Cover Summary", 13.0, true);
-        wrap(data.project.description.as_deref().unwrap_or("No project description provided."), 92, &mut out, 10.0, false);
+        wrap(
+            data.project
+                .description
+                .as_deref()
+                .unwrap_or("No project description provided."),
+            92,
+            &mut out,
+            10.0,
+            false,
+        );
         let total_size: u64 = data.evidence.iter().map(|e| e.size).sum();
         wrap(&format!("{} evidence item(s), {} total. {} hash record(s), {} signature(s), {} custody entr(ies) across the project.",
             data.evidence.len(), format_bytes(total_size),
@@ -555,8 +719,21 @@ impl DossierEngine {
 
         push!("2. Evidence Log", 13.0, true);
         for (i, e) in data.evidence.iter().enumerate() {
-            wrap(&format!("{}. {} [{:?}] {} {} created {}",
-                i + 1, e.name, e.category, e.mime_type, format_bytes(e.size), fmt_dt(e.created_at)), 92, &mut out, 9.5, false);
+            wrap(
+                &format!(
+                    "{}. {} [{:?}] {} {} created {}",
+                    i + 1,
+                    e.name,
+                    e.category,
+                    e.mime_type,
+                    format_bytes(e.size),
+                    fmt_dt(e.created_at)
+                ),
+                92,
+                &mut out,
+                9.5,
+                false,
+            );
         }
         push!("", 10.0, false);
 
@@ -580,7 +757,13 @@ impl DossierEngine {
                 wrap(&format!("{}: NO HASH RECORDS", e.name), 92, &mut out, 9.5, true);
             }
             for h in &e.hash_records {
-                wrap(&format!("{} [{:?}] {}", e.name, h.algorithm, h.digest), 92, &mut out, 8.5, false);
+                wrap(
+                    &format!("{} [{:?}] {}", e.name, h.algorithm, h.digest),
+                    92,
+                    &mut out,
+                    8.5,
+                    false,
+                );
             }
         }
         push!("", 10.0, false);
@@ -614,19 +797,66 @@ impl DossierEngine {
             push!("No timeline events recorded for this project.", 10.0, false);
         }
         for ev in data.timeline.events.iter().take(300) {
-            wrap(&format!("{} — {} ({:?}) [{}]", ev.timestamp.format("%Y-%m-%d %H:%M:%S"), ev.title, ev.event_type, ev.evidence_name.as_deref().unwrap_or("—")), 92, &mut out, 9.5, false);
+            wrap(
+                &format!(
+                    "{} — {} ({:?}) [{}]",
+                    ev.timestamp.format("%Y-%m-%d %H:%M:%S"),
+                    ev.title,
+                    ev.event_type,
+                    ev.evidence_name.as_deref().unwrap_or("—")
+                ),
+                92,
+                &mut out,
+                9.5,
+                false,
+            );
         }
         if data.timeline.events.len() > 300 {
-            push!(&format!("(showing first 300 of {} events; full timeline in HTML dossier)", data.timeline.events.len()), 9.5, false);
+            push!(
+                &format!(
+                    "(showing first 300 of {} events; full timeline in HTML dossier)",
+                    data.timeline.events.len()
+                ),
+                9.5,
+                false
+            );
         }
         push!("", 10.0, false);
 
         push!("8. Readiness Report", 13.0, true);
-        push!(&format!("Score: {} / 100 — {} ({} evidence item(s), {} unresolved gap(s), {} resolved)",
-            data.gap_report.readiness_score, data.gap_report.readiness_level.as_str(),
-            data.gap_report.evidence_count, data.gap_report.summary.unresolved, data.gap_report.summary.resolved), 10.5, true);
-        for sev in [crate::models::gap::GapSeverity::Critical, crate::models::gap::GapSeverity::High, crate::models::gap::GapSeverity::Medium, crate::models::gap::GapSeverity::Low, crate::models::gap::GapSeverity::Informational] {
-            push!(&format!("  {:?}: {}", sev, data.gap_report.summary.by_severity.get(&sev).copied().unwrap_or(0)), 10.0, false);
+        push!(
+            &format!(
+                "Score: {} / 100 — {} ({} evidence item(s), {} unresolved gap(s), {} resolved)",
+                data.gap_report.readiness_score,
+                data.gap_report.readiness_level.as_str(),
+                data.gap_report.evidence_count,
+                data.gap_report.summary.unresolved,
+                data.gap_report.summary.resolved
+            ),
+            10.5,
+            true
+        );
+        for sev in [
+            crate::models::gap::GapSeverity::Critical,
+            crate::models::gap::GapSeverity::High,
+            crate::models::gap::GapSeverity::Medium,
+            crate::models::gap::GapSeverity::Low,
+            crate::models::gap::GapSeverity::Informational,
+        ] {
+            push!(
+                &format!(
+                    "  {:?}: {}",
+                    sev,
+                    data.gap_report
+                        .summary
+                        .by_severity
+                        .get(&sev)
+                        .copied()
+                        .unwrap_or(0)
+                ),
+                10.0,
+                false
+            );
         }
         push!("Excellent >= 90, Good >= 75, Needs Work >= 50, otherwise Incomplete. Checks: description, category, hash, custody, stored file present, non-duplicate hash, plus proof-chain rules.", 9.0, false);
         push!("", 10.0, false);
@@ -636,13 +866,36 @@ impl DossierEngine {
             push!("No gaps detected.", 10.0, false);
         }
         for g in &data.gap_report.gaps {
-            wrap(&format!("[{:?}] ({}) {} — {}", g.severity, g.gap_type.as_str(), g.title, g.description), 92, &mut out, 9.5, false);
+            wrap(
+                &format!(
+                    "[{:?}] ({}) {} — {}",
+                    g.severity,
+                    g.gap_type.as_str(),
+                    g.title,
+                    g.description
+                ),
+                92,
+                &mut out,
+                9.5,
+                false,
+            );
             if !g.resolved {
-                if let Some(s) = &g.suggested_resolution { wrap(&format!("    Suggested: {}", s), 92, &mut out, 9.0, false); }
+                if let Some(s) = &g.suggested_resolution {
+                    wrap(&format!("    Suggested: {}", s), 92, &mut out, 9.0, false);
+                }
             }
         }
         push!("", 10.0, false);
-        push!(&format!("End of dossier — generated by Project Holocron {} · Manifest {} · Seal {}", data.generated_at.to_rfc3339(), data.manifest.id, seal_type_label(data.seal.as_ref())), 9.0, false);
+        push!(
+            &format!(
+                "End of dossier — generated by Project Holocron {} · Manifest {} · Seal {}",
+                data.generated_at.to_rfc3339(),
+                data.manifest.id,
+                seal_type_label(data.seal.as_ref())
+            ),
+            9.0,
+            false
+        );
         out
     }
 
@@ -726,16 +979,25 @@ figcaption{font-size:9pt;color:#555;margin-top:2mm}.preview-missing{border:1px d
 "#;
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 fn fmt_dt(dt: DateTime<Utc>) -> String {
     dt.format("%Y-%m-%d %H:%M:%S UTC").to_string()
 }
 fn format_bytes(n: u64) -> String {
-    if n < 1024 { format!("{} B", n) }
-    else if n < 1024 * 1024 { format!("{:.1} KB", n as f64 / 1024.0) }
-    else if n < 1024 * 1024 * 1024 { format!("{:.1} MB", n as f64 / (1024.0 * 1024.0)) }
-    else { format!("{:.2} GB", n as f64 / (1024.0 * 1024.0 * 1024.0)) }
+    if n < 1024 {
+        format!("{} B", n)
+    } else if n < 1024 * 1024 {
+        format!("{:.1} KB", n as f64 / 1024.0)
+    } else if n < 1024 * 1024 * 1024 {
+        format!("{:.1} MB", n as f64 / (1024.0 * 1024.0))
+    } else {
+        format!("{:.2} GB", n as f64 / (1024.0 * 1024.0 * 1024.0))
+    }
 }
 fn seal_type_label(seal: Option<&SealMetadata>) -> String {
     match seal {
@@ -747,7 +1009,11 @@ fn seal_type_label(seal: Option<&SealMetadata>) -> String {
     }
 }
 
-struct PdfLine { text: String, size: f32, bold: bool }
+struct PdfLine {
+    text: String,
+    size: f32,
+    bold: bool,
+}
 
 fn wrap_text(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
@@ -772,7 +1038,9 @@ fn wrap_text(text: &str, width: usize) -> Vec<String> {
         }
         lines.push(line);
     }
-    if lines.is_empty() { lines.push(String::new()); }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
     lines
 }
 
@@ -795,12 +1063,21 @@ fn build_pdf(title: &str, pages: &[Vec<PdfLine>]) -> Vec<u8> {
     // then per page: page object + contents object.
     let page_obj_start = 5u32;
     let mut objects: Vec<String> = Vec::new();
-    let kids: Vec<String> = pages.iter().enumerate()
-        .map(|(i, _)| format!("{} 0 R", page_obj_start + (i as u32) * 2)).collect();
+    let kids: Vec<String> = pages
+        .iter()
+        .enumerate()
+        .map(|(i, _)| format!("{} 0 R", page_obj_start + (i as u32) * 2))
+        .collect();
     objects.push("<< /Type /Catalog /Pages 2 0 R >>".to_string());
     objects.push(format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), pages.len()));
-    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_string());
-    objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_string());
+    objects.push(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_string(),
+    );
+    objects.push(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+            .to_string(),
+    );
     for (i, page) in pages.iter().enumerate() {
         let contents_obj = page_obj_start + (i as u32) * 2 + 1;
         objects.push(format!(
@@ -810,7 +1087,13 @@ fn build_pdf(title: &str, pages: &[Vec<PdfLine>]) -> Vec<u8> {
         let mut y = 786.0f32;
         for line in page {
             let font = if line.bold { "F2" } else { "F1" };
-            stream.push_str(&format!("BT /{} {} Tf 56 {} Td ({}) Tj ET\n", font, line.size, y as i32, pdf_escape(&line.text)));
+            stream.push_str(&format!(
+                "BT /{} {} Tf 56 {} Td ({}) Tj ET\n",
+                font,
+                line.size,
+                y as i32,
+                pdf_escape(&line.text)
+            ));
             y -= line.size * 1.45;
         }
         objects.push(format!("<< /Length {} >>\nstream\n{}endstream", stream.len(), stream));
@@ -829,7 +1112,10 @@ fn build_pdf(title: &str, pages: &[Vec<PdfLine>]) -> Vec<u8> {
     for off in &offsets {
         pdf.push_str(&format!("{:010} 00000 n \n", off));
     }
-    pdf.push_str(&format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", count, xref_pos));
+    pdf.push_str(&format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+        count, xref_pos
+    ));
     pdf.into_bytes()
 }
 
@@ -854,7 +1140,7 @@ impl Default for DossierEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::evidence::{EvidenceItem, EvidenceCategory};
+    use crate::models::evidence::{EvidenceCategory, EvidenceItem};
 
     #[test]
     fn test_create_dossier() {
@@ -868,7 +1154,7 @@ mod tests {
             "/tmp/dossier.html".to_string(),
             vec!["ev-1".to_string()],
         );
-        
+
         assert_eq!(dossier.name, "Test Dossier");
         assert_eq!(dossier.format, DossierFormat::Html);
     }
@@ -887,9 +1173,25 @@ mod tests {
         let mut project = Project::new("Demo <script>alert(1)</script>".to_string());
         project.id = "proj-1".to_string();
         let mut ev = crate::models::evidence::EvidenceItem::new(
-            "proj-1".into(), "a & b.txt".into(), "/a.txt".into(), "/s/a".into(), "text/plain".into(), 42);
-        ev.hash_records.push(crate::models::hash::HashRecord::new(ev.id.clone(), crate::models::hash::HashAlgorithm::Blake3, "abc123".into(), "user".into()));
-        let mut manifest = Manifest::new("proj-1".into(), "M".into(), "user".into(), crate::models::manifest::ManifestFormat::Json);
+            "proj-1".into(),
+            "a & b.txt".into(),
+            "/a.txt".into(),
+            "/s/a".into(),
+            "text/plain".into(),
+            42,
+        );
+        ev.hash_records.push(crate::models::hash::HashRecord::new(
+            ev.id.clone(),
+            crate::models::hash::HashAlgorithm::Blake3,
+            "abc123".into(),
+            "user".into(),
+        ));
+        let mut manifest = Manifest::new(
+            "proj-1".into(),
+            "M".into(),
+            "user".into(),
+            crate::models::manifest::ManifestFormat::Json,
+        );
         manifest.id = "man-1".into();
         DossierPackageData {
             project,
@@ -902,11 +1204,32 @@ mod tests {
             seal: None,
             timeline: Timeline::new("proj-1".into(), Vec::new()),
             gap_report: GapReport {
-                id: "g1".into(), project_id: "proj-1".into(), generated_at: now, gaps: vec![],
-                summary: crate::models::gap::GapSummary { total: 0, by_severity: HashMap::new(), by_type: HashMap::new(), resolved: 0, unresolved: 0, readiness_score: 100, readiness_level: crate::models::gap::ReadinessLevel::Excellent, evidence_count: 1 },
-                readiness_score: 100, readiness_level: crate::models::gap::ReadinessLevel::Excellent, readiness_risk_label: "Excellent".into(), evidence_count: 1,
+                id: "g1".into(),
+                project_id: "proj-1".into(),
+                generated_at: now,
+                gaps: vec![],
+                summary: crate::models::gap::GapSummary {
+                    total: 0,
+                    by_severity: HashMap::new(),
+                    by_type: HashMap::new(),
+                    resolved: 0,
+                    unresolved: 0,
+                    readiness_score: 100,
+                    readiness_level: crate::models::gap::ReadinessLevel::Excellent,
+                    evidence_count: 1,
+                },
+                readiness_score: 100,
+                readiness_level: crate::models::gap::ReadinessLevel::Excellent,
+                readiness_risk_label: "Excellent".into(),
+                evidence_count: 1,
             },
-            previews: vec![DossierPreviewImage { evidence_id: "e1".into(), name: "x.png".into(), mime_type: "image/png".into(), data_url: Some("data:image/png;base64,iVBOR".into()), omitted_reason: None }],
+            previews: vec![DossierPreviewImage {
+                evidence_id: "e1".into(),
+                name: "x.png".into(),
+                mime_type: "image/png".into(),
+                data_url: Some("data:image/png;base64,iVBOR".into()),
+                omitted_reason: None,
+            }],
             redactions: Vec::new(),
         }
     }
@@ -914,7 +1237,18 @@ mod tests {
     #[test]
     fn test_html_escapes_and_contains_sections() {
         let html = DossierEngine::render_html(&sample_data());
-        for needle in ["Cover Summary", "Evidence Log", "Preview Images", "Hashes", "Seal", "Verification Instructions", "Timeline", "Readiness Report", "Gap Report", "manifest.json"] {
+        for needle in [
+            "Cover Summary",
+            "Evidence Log",
+            "Preview Images",
+            "Hashes",
+            "Seal",
+            "Verification Instructions",
+            "Timeline",
+            "Readiness Report",
+            "Gap Report",
+            "manifest.json",
+        ] {
             assert!(html.contains(needle), "missing section {}", needle);
         }
         assert!(!html.contains("<script>alert(1)</script>"), "project name must be HTML-escaped");

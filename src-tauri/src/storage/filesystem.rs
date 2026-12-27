@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
-use std::fs;
-use blake3;
 use crate::models::evidence::EvidenceItem;
+use blake3;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 pub struct FilesystemStorage {
     base_path: PathBuf,
@@ -13,18 +13,29 @@ impl FilesystemStorage {
         Ok(Self { base_path })
     }
 
-    pub fn store_evidence(&self, evidence: &EvidenceItem, source_path: &Path) -> Result<PathBuf, FilesystemError> {
+    pub fn store_evidence(
+        &self,
+        evidence: &EvidenceItem,
+        source_path: &Path,
+    ) -> Result<PathBuf, FilesystemError> {
         let hash = self.compute_content_address(source_path)?;
-        let stored_path = self.base_path.join(&hash[0..2]).join(&hash[2..4]).join(&hash);
-        
+        let stored_path = self
+            .base_path
+            .join(&hash[0..2])
+            .join(&hash[2..4])
+            .join(&hash);
+
         fs::create_dir_all(stored_path.parent().unwrap())?;
         fs::copy(source_path, &stored_path)?;
-        
+
         Ok(stored_path)
     }
 
     pub fn get_evidence_path(&self, hash: &str) -> PathBuf {
-        self.base_path.join(&hash[0..2]).join(&hash[2..4]).join(hash)
+        self.base_path
+            .join(&hash[0..2])
+            .join(&hash[2..4])
+            .join(hash)
     }
 
     pub fn evidence_exists(&self, hash: &str) -> bool {
@@ -73,7 +84,7 @@ impl FilesystemStorage {
     pub fn get_storage_stats(&self) -> Result<StorageStats, FilesystemError> {
         let mut total_size = 0u64;
         let mut file_count = 0u64;
-        
+
         for entry in walkdir::WalkDir::new(&self.base_path) {
             let entry = entry?;
             if entry.file_type().is_file() {
@@ -81,7 +92,7 @@ impl FilesystemStorage {
                 file_count += 1;
             }
         }
-        
+
         Ok(StorageStats {
             total_files: file_count,
             total_size_bytes: total_size,
@@ -114,17 +125,26 @@ mod tests {
     fn test_store_and_verify() {
         let temp_dir = TempDir::new().unwrap();
         let storage = FilesystemStorage::new(temp_dir.path().to_path_buf()).unwrap();
-        
+
         let source = temp_dir.path().join("test.txt");
         fs::write(&source, b"test content").unwrap();
-        
-        let stored = storage.store_evidence(
-            &EvidenceItem::new("p1".to_string(), "test.txt".to_string(), source.to_string_lossy().to_string(), "".to_string(), "text/plain".to_string(), 12),
-            &source,
-        ).unwrap();
-        
+
+        let stored = storage
+            .store_evidence(
+                &EvidenceItem::new(
+                    "p1".to_string(),
+                    "test.txt".to_string(),
+                    source.to_string_lossy().to_string(),
+                    "".to_string(),
+                    "text/plain".to_string(),
+                    12,
+                ),
+                &source,
+            )
+            .unwrap();
+
         assert!(stored.exists());
-        
+
         // Compute hash
         let hash = storage.compute_content_address(&source).unwrap();
         assert!(storage.verify_content(&hash).unwrap());

@@ -1,5 +1,8 @@
+use crate::models::{
+    CustodyEntry, EvidenceMetadata, HashRecord, Manifest, ManifestEntry, ManifestFormat,
+    SignatureRecord,
+};
 use std::collections::HashMap;
-use crate::models::{Manifest, ManifestEntry, ManifestFormat, HashRecord, EvidenceMetadata, CustodyEntry, SignatureRecord};
 
 pub struct ManifestEngine;
 
@@ -27,13 +30,7 @@ impl ManifestEngine {
         metadata: EvidenceMetadata,
         custody_snapshot: Vec<CustodyEntry>,
     ) {
-        let entry = ManifestEntry {
-            evidence_id,
-            name,
-            hash_records,
-            metadata,
-            custody_snapshot,
-        };
+        let entry = ManifestEntry { evidence_id, name, hash_records, metadata, custody_snapshot };
         manifest.entries.push(entry);
     }
 
@@ -42,7 +39,8 @@ impl ManifestEngine {
             return None;
         }
 
-        let leaf_hashes: Vec<String> = manifest.entries
+        let leaf_hashes: Vec<String> = manifest
+            .entries
             .iter()
             .flat_map(|entry| entry.hash_records.iter().map(|h| h.digest.clone()))
             .collect();
@@ -78,11 +76,13 @@ impl ManifestEngine {
         manifest.created_by = created_by.to_string();
     }
 
-    pub fn export_manifest(&self, manifest: &Manifest, format: ManifestFormat) -> Result<String, ManifestError> {
+    pub fn export_manifest(
+        &self,
+        manifest: &Manifest,
+        format: ManifestFormat,
+    ) -> Result<String, ManifestError> {
         match format {
-            ManifestFormat::Json => {
-                Ok(serde_json::to_string_pretty(manifest)?)
-            }
+            ManifestFormat::Json => Ok(serde_json::to_string_pretty(manifest)?),
             ManifestFormat::JsonLines => {
                 let mut lines = Vec::new();
                 lines.push(serde_json::to_string(&serde_json::json!({
@@ -115,7 +115,14 @@ impl ManifestEngine {
             }
             ManifestFormat::Csv => {
                 let mut wtr = csv::Writer::from_writer(vec![]);
-                wtr.write_record(&["evidence_id", "name", "algorithm", "digest", "computed_at", "computed_by"])?;
+                wtr.write_record(&[
+                    "evidence_id",
+                    "name",
+                    "algorithm",
+                    "digest",
+                    "computed_at",
+                    "computed_by",
+                ])?;
                 for entry in &manifest.entries {
                     for hash in &entry.hash_records {
                         wtr.write_record(&[
@@ -131,19 +138,24 @@ impl ManifestEngine {
                 wtr.flush()?;
                 Ok(String::from_utf8(wtr.into_inner().map_err(|e| e.into_error())?)?)
             }
-            ManifestFormat::Xml => {
-                Ok(quick_xml::se::to_string(manifest)?)
-            }
+            ManifestFormat::Xml => Ok(quick_xml::se::to_string(manifest)?),
         }
     }
 
-    pub fn import_manifest(&self, data: &str, format: ManifestFormat) -> Result<Manifest, ManifestError> {
+    pub fn import_manifest(
+        &self,
+        data: &str,
+        format: ManifestFormat,
+    ) -> Result<Manifest, ManifestError> {
         match format {
-            ManifestFormat::Json => {
-                Ok(serde_json::from_str(data)?)
-            }
+            ManifestFormat::Json => Ok(serde_json::from_str(data)?),
             ManifestFormat::JsonLines => {
-                let mut manifest = Manifest::new("".to_string(), "Imported".to_string(), "import".to_string(), ManifestFormat::JsonLines);
+                let mut manifest = Manifest::new(
+                    "".to_string(),
+                    "Imported".to_string(),
+                    "import".to_string(),
+                    ManifestFormat::JsonLines,
+                );
                 for line in data.lines() {
                     let value: serde_json::Value = serde_json::from_str(line)?;
                     if value["type"] == "manifest_header" {
@@ -151,7 +163,8 @@ impl ManifestEngine {
                         manifest.version = value["version"].as_u64().unwrap_or(1) as u32;
                         manifest.name = value["name"].as_str().unwrap_or("").to_string();
                         manifest.merkle_root = value["merkle_root"].as_str().map(String::from);
-                        manifest.previous_manifest_id = value["previous_manifest_id"].as_str().map(String::from);
+                        manifest.previous_manifest_id =
+                            value["previous_manifest_id"].as_str().map(String::from);
                     }
                 }
                 Ok(manifest)
@@ -202,7 +215,7 @@ impl Default for ManifestEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{HashAlgorithm, HashRecord, EvidenceMetadata};
+    use crate::models::{EvidenceMetadata, HashAlgorithm, HashRecord};
 
     #[test]
     fn test_create_manifest() {
@@ -226,14 +239,14 @@ mod tests {
             "user".to_string(),
             ManifestFormat::Json,
         );
-        
+
         let hash = HashRecord::new(
             "evidence-1".to_string(),
             HashAlgorithm::Blake3,
             "abc123".to_string(),
             "user".to_string(),
         );
-        
+
         engine.add_entry(
             &mut manifest,
             "evidence-1".to_string(),
@@ -242,7 +255,7 @@ mod tests {
             EvidenceMetadata::default(),
             vec![],
         );
-        
+
         assert_eq!(manifest.entries.len(), 1);
     }
 
@@ -255,7 +268,7 @@ mod tests {
             "user".to_string(),
             ManifestFormat::Json,
         );
-        
+
         for i in 0..4 {
             let hash = HashRecord::new(
                 format!("evidence-{}", i),
@@ -272,7 +285,7 @@ mod tests {
                 vec![],
             );
         }
-        
+
         let root = engine.compute_merkle_root(&manifest);
         assert!(root.is_some());
     }
@@ -286,8 +299,10 @@ mod tests {
             "user".to_string(),
             ManifestFormat::Json,
         );
-        
-        let exported = engine.export_manifest(&manifest, ManifestFormat::Json).unwrap();
+
+        let exported = engine
+            .export_manifest(&manifest, ManifestFormat::Json)
+            .unwrap();
         assert!(exported.contains("project-1"));
     }
 }

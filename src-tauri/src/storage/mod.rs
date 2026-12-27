@@ -1,5 +1,5 @@
-pub mod sqlite;
 pub mod filesystem;
+pub mod sqlite;
 
-pub use sqlite::SqliteStorage;
 pub use filesystem::FilesystemStorage;
+pub use sqlite::SqliteStorage;

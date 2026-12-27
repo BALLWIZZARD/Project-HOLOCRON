@@ -1,6 +1,9 @@
-use std::collections::HashMap;
+use crate::models::{
+    PIIDetection, PIIDetectionResult, RedactionAction, RedactionLocation, RedactionRecord,
+    RedactionRule, RedactionRuleType,
+};
 use regex::Regex;
-use crate::models::{RedactionRule, RedactionRuleType, RedactionAction, RedactionRecord, RedactionLocation, PIIDetectionResult, PIIDetection};
+use std::collections::HashMap;
 
 pub struct RedactionEngine {
     default_rules: Vec<RedactionRule>,
@@ -8,9 +11,7 @@ pub struct RedactionEngine {
 
 impl RedactionEngine {
     pub fn new() -> Self {
-        Self {
-            default_rules: Self::create_default_rules(),
-        }
+        Self { default_rules: Self::create_default_rules() }
     }
 
     fn create_default_rules() -> Vec<RedactionRule> {
@@ -22,7 +23,11 @@ impl RedactionEngine {
                 rule_type: RedactionRuleType::Regex,
                 pattern: Some(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b".to_string()),
                 ner_entity_types: None,
-                mime_types: vec!["text/plain".to_string(), "application/pdf".to_string(), "application/msword".to_string()],
+                mime_types: vec![
+                    "text/plain".to_string(),
+                    "application/pdf".to_string(),
+                    "application/msword".to_string(),
+                ],
                 action: RedactionAction::Replace,
                 replacement: Some("[EMAIL REDACTED]".to_string()),
                 enabled: true,
@@ -33,7 +38,9 @@ impl RedactionEngine {
                 name: "US Phone Numbers".to_string(),
                 description: "Detect and redact US phone numbers".to_string(),
                 rule_type: RedactionRuleType::Regex,
-                pattern: Some(r"(\+?1[-.\s]?)?\(?([0-9]{3})\)?[-.\s]?([0-9]{3})[-.\s]?([0-9]{4})".to_string()),
+                pattern: Some(
+                    r"(\+?1[-.\s]?)?\(?([0-9]{3})\)?[-.\s]?([0-9]{3})[-.\s]?([0-9]{4})".to_string(),
+                ),
                 ner_entity_types: None,
                 mime_types: vec!["text/plain".to_string(), "application/pdf".to_string()],
                 action: RedactionAction::Replace,
@@ -83,7 +90,12 @@ impl RedactionEngine {
         ]
     }
 
-    pub fn detect_pii(&self, text: &str, mime_type: &str, rules: &[RedactionRule]) -> PIIDetectionResult {
+    pub fn detect_pii(
+        &self,
+        text: &str,
+        mime_type: &str,
+        rules: &[RedactionRule],
+    ) -> PIIDetectionResult {
         let mut detections = Vec::new();
 
         for rule in rules {
@@ -110,7 +122,12 @@ impl RedactionEngine {
             }
         }
 
-        detections.sort_by(|a, b| a.location.offset.unwrap_or(0).cmp(&b.location.offset.unwrap_or(0)));
+        detections.sort_by(|a, b| {
+            a.location
+                .offset
+                .unwrap_or(0)
+                .cmp(&b.location.offset.unwrap_or(0))
+        });
 
         PIIDetectionResult {
             evidence_id: "".to_string(),
@@ -134,7 +151,8 @@ impl RedactionEngine {
         for detection in detections {
             if let Some(rule) = rule_map.get(&detection.rule_id) {
                 let replacement = rule.replacement.as_deref().unwrap_or("[REDACTED]");
-                let start = (detection.location.offset.unwrap_or(0) as i64 + offset_adjustment) as usize;
+                let start =
+                    (detection.location.offset.unwrap_or(0) as i64 + offset_adjustment) as usize;
                 let len = detection.location.length.unwrap_or(0);
 
                 if start + len <= result.len() {
@@ -163,12 +181,15 @@ impl RedactionEngine {
             if let Some(pattern) = &rule.pattern {
                 if let Ok(regex) = Regex::new(pattern) {
                     let replacement = rule.replacement.as_deref().unwrap_or("[REDACTED]");
-                    let spans: Vec<(usize, usize)> = regex.find_iter(&result).map(|m| (m.start(), m.len())).collect();
+                    let spans: Vec<(usize, usize)> = regex
+                        .find_iter(&result)
+                        .map(|m| (m.start(), m.len()))
+                        .collect();
 
                     for (mat_start, len) in spans.iter().rev() {
                         let start = (*mat_start as i64 + offset_adjustment) as usize;
                         let len = *len;
-                        
+
                         if start + len <= result.len() {
                             result.replace_range(start..start + len, replacement);
                             offset_adjustment += replacement.len() as i64 - len as i64;
@@ -203,7 +224,9 @@ impl RedactionEngine {
         }
         let w = image_width as usize;
         for rect in rects {
-            let Some((x0, y0, rw, rh)) = rect.clamp_to_image(image_width, image_height) else { continue };
+            let Some((x0, y0, rw, rh)) = rect.clamp_to_image(image_width, image_height) else {
+                continue;
+            };
             let (x0, y0, rw, rh) = (x0 as usize, y0 as usize, rw as usize, rh as usize);
             match rect.mode {
                 ImageRedactionMode::Black => {
@@ -223,14 +246,16 @@ impl RedactionEngine {
                     let mut region = vec![0u8; rw * rh * 4];
                     for y in 0..rh {
                         let src = ((y0 + y) * w + x0) * 4;
-                        region[y * rw * 4..(y + 1) * rw * 4].copy_from_slice(&pixels[src..src + rw * 4]);
+                        region[y * rw * 4..(y + 1) * rw * 4]
+                            .copy_from_slice(&pixels[src..src + rw * 4]);
                     }
                     for _ in 0..2 {
                         region = Self::box_blur_region(&region, rw, rh, radius);
                     }
                     for y in 0..rh {
                         let dst = ((y0 + y) * w + x0) * 4;
-                        pixels[dst..dst + rw * 4].copy_from_slice(&region[y * rw * 4..(y + 1) * rw * 4]);
+                        pixels[dst..dst + rw * 4]
+                            .copy_from_slice(&region[y * rw * 4..(y + 1) * rw * 4]);
                     }
                 }
             }
@@ -331,10 +356,16 @@ mod tests {
         let engine = RedactionEngine::new();
         let text = "Contact me at john@example.com or jane@test.org";
         let result = engine.detect_pii(text, "text/plain", engine.get_default_rules());
-        
+
         assert_eq!(result.detections.len(), 2);
-        assert!(result.detections.iter().any(|d| d.matched_text == "john@example.com"));
-        assert!(result.detections.iter().any(|d| d.matched_text == "jane@test.org"));
+        assert!(result
+            .detections
+            .iter()
+            .any(|d| d.matched_text == "john@example.com"));
+        assert!(result
+            .detections
+            .iter()
+            .any(|d| d.matched_text == "jane@test.org"));
     }
 
     #[test]
@@ -342,7 +373,7 @@ mod tests {
         let engine = RedactionEngine::new();
         let text = "SSN: 123-45-6789";
         let result = engine.detect_pii(text, "text/plain", engine.get_default_rules());
-        
+
         assert_eq!(result.detections.len(), 1);
         assert_eq!(result.detections[0].matched_text, "123-45-6789");
     }
@@ -355,14 +386,10 @@ mod tests {
             rule_id: "email".to_string(),
             rule_name: "Email".to_string(),
             matched_text: "john@example.com".to_string(),
-            location: RedactionLocation {
-                offset: Some(7),
-                length: Some(16),
-                ..Default::default()
-            },
+            location: RedactionLocation { offset: Some(7), length: Some(16), ..Default::default() },
             confidence: 0.9,
         }];
-        
+
         let (redacted, _) = engine.apply_redaction(text, &detections, engine.get_default_rules());
         assert_eq!(redacted, "Email: [EMAIL REDACTED]");
     }
@@ -372,16 +399,28 @@ mod tests {
         let engine = RedactionEngine::new();
         let text = "Contact: john@example.com, phone: 555-123-4567";
         let preview = engine.preview_redaction(text, engine.get_default_rules());
-        
+
         assert!(preview.contains("[EMAIL REDACTED]"));
         assert!(preview.contains("[PHONE REDACTED]"));
         assert!(!preview.contains("john@example.com"));
         assert!(!preview.contains("555-123-4567"));
     }
 
-    fn rect(x: f64, y: f64, w: f64, h: f64, mode: crate::models::redaction::ImageRedactionMode) -> crate::models::redaction::ImageRedactionRect {
+    fn rect(
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        mode: crate::models::redaction::ImageRedactionMode,
+    ) -> crate::models::redaction::ImageRedactionRect {
         crate::models::redaction::ImageRedactionRect {
-            id: "r1".into(), x, y, width: w, height: h, mode, label: None,
+            id: "r1".into(),
+            x,
+            y,
+            width: w,
+            height: h,
+            mode,
+            label: None,
         }
     }
 
@@ -389,7 +428,13 @@ mod tests {
     fn test_rgba_black_box_only_touches_rect() {
         // 4x2 image of white pixels
         let mut px = vec![255u8, 255, 255, 255].repeat(8);
-        let rects = vec![rect(0.0, 0.0, 0.5, 1.0, crate::models::redaction::ImageRedactionMode::Black)];
+        let rects = vec![rect(
+            0.0,
+            0.0,
+            0.5,
+            1.0,
+            crate::models::redaction::ImageRedactionMode::Black,
+        )];
         RedactionEngine::redact_image_rgba(&mut px, 4, 2, &rects, 2).unwrap();
         // left half black, right half still white
         assert_eq!(&px[0..4], &[0, 0, 0, 255]);
@@ -399,8 +444,16 @@ mod tests {
     #[test]
     fn test_rgba_blur_reduces_contrast_inside_rect_only() {
         // 4x1: black, white, black, white -> blur whole row averages toward gray
-        let mut px = vec![0u8, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255];
-        let rects = vec![rect(0.0, 0.0, 1.0, 1.0, crate::models::redaction::ImageRedactionMode::Blur)];
+        let mut px = vec![
+            0u8, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255,
+        ];
+        let rects = vec![rect(
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            crate::models::redaction::ImageRedactionMode::Blur,
+        )];
         RedactionEngine::redact_image_rgba(&mut px, 4, 1, &rects, 1).unwrap();
         assert!(px[0] > 0 && px[0] < 255, "first pixel averaged, got {}", px[0]);
         assert_eq!(px[3], 255); // alpha preserved
@@ -409,7 +462,13 @@ mod tests {
     #[test]
     fn test_rgba_rejects_short_buffer() {
         let mut px = vec![0u8; 3];
-        let rects = vec![rect(0.0, 0.0, 1.0, 1.0, crate::models::redaction::ImageRedactionMode::Black)];
+        let rects = vec![rect(
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            crate::models::redaction::ImageRedactionMode::Black,
+        )];
         assert!(RedactionEngine::redact_image_rgba(&mut px, 4, 4, &rects, 1).is_err());
     }
 }

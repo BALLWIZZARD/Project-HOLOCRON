@@ -1,10 +1,10 @@
-use std::path::Path;
-use blake3;
-use sha2::{Sha256, Sha512, Digest};
-use sha3::Sha3_256;
-use subtle::ConstantTimeEq;
-use rayon::prelude::*;
 use crate::models::{HashAlgorithm, HashRecord};
+use blake3;
+use rayon::prelude::*;
+use sha2::{Digest, Sha256, Sha512};
+use sha3::Sha3_256;
+use std::path::Path;
+use subtle::ConstantTimeEq;
 
 pub struct HashingEngine;
 
@@ -13,9 +13,13 @@ impl HashingEngine {
         Self
     }
 
-    pub fn compute_hash(&self, file_path: &Path, algorithm: HashAlgorithm) -> Result<HashRecord, HashError> {
+    pub fn compute_hash(
+        &self,
+        file_path: &Path,
+        algorithm: HashAlgorithm,
+    ) -> Result<HashRecord, HashError> {
         let bytes = std::fs::read(file_path)?;
-        
+
         let digest = match algorithm {
             HashAlgorithm::Blake3 => {
                 let hash = blake3::hash(&bytes);
@@ -38,15 +42,14 @@ impl HashingEngine {
             }
         };
 
-        Ok(HashRecord::new(
-            "".to_string(),
-            algorithm,
-            digest,
-            "system".to_string(),
-        ))
+        Ok(HashRecord::new("".to_string(), algorithm, digest, "system".to_string()))
     }
 
-    pub fn compute_hash_bytes(&self, bytes: &[u8], algorithm: HashAlgorithm) -> Result<String, HashError> {
+    pub fn compute_hash_bytes(
+        &self,
+        bytes: &[u8],
+        algorithm: HashAlgorithm,
+    ) -> Result<String, HashError> {
         let digest = match algorithm {
             HashAlgorithm::Blake3 => {
                 let hash = blake3::hash(bytes);
@@ -188,7 +191,12 @@ impl HashingEngine {
             .collect()
     }
 
-    pub fn verify_hash(&self, file_path: &Path, algorithm: HashAlgorithm, expected_digest: &str) -> Result<bool, HashError> {
+    pub fn verify_hash(
+        &self,
+        file_path: &Path,
+        algorithm: HashAlgorithm,
+        expected_digest: &str,
+    ) -> Result<bool, HashError> {
         let computed = self.compute_hash(file_path, algorithm)?;
         let computed_bytes = computed.digest.as_bytes();
         let expected_bytes = expected_digest.as_bytes();
@@ -233,8 +241,10 @@ mod tests {
         let engine = HashingEngine::new();
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(b"test data").unwrap();
-        
-        let result = engine.compute_hash(file.path(), HashAlgorithm::Blake3).unwrap();
+
+        let result = engine
+            .compute_hash(file.path(), HashAlgorithm::Blake3)
+            .unwrap();
         assert_eq!(result.algorithm, HashAlgorithm::Blake3);
         assert_eq!(result.digest.len(), 64); // 32 bytes = 64 hex chars
     }
@@ -244,8 +254,10 @@ mod tests {
         let engine = HashingEngine::new();
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(b"test data").unwrap();
-        
-        let result = engine.compute_hash(file.path(), HashAlgorithm::Sha256).unwrap();
+
+        let result = engine
+            .compute_hash(file.path(), HashAlgorithm::Sha256)
+            .unwrap();
         assert_eq!(result.algorithm, HashAlgorithm::Sha256);
         assert_eq!(result.digest.len(), 64);
     }
@@ -255,9 +267,13 @@ mod tests {
         let engine = HashingEngine::new();
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(b"test data").unwrap();
-        
-        let hash = engine.compute_hash(file.path(), HashAlgorithm::Blake3).unwrap();
-        let verified = engine.verify_hash(file.path(), HashAlgorithm::Blake3, &hash.digest).unwrap();
+
+        let hash = engine
+            .compute_hash(file.path(), HashAlgorithm::Blake3)
+            .unwrap();
+        let verified = engine
+            .verify_hash(file.path(), HashAlgorithm::Blake3, &hash.digest)
+            .unwrap();
         assert!(verified);
     }
 }

@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum ImageRedactionMode {
@@ -39,7 +39,11 @@ pub struct ImageRedactionRect {
 }
 
 impl ImageRedactionRect {
-    pub fn clamp_to_image(&self, image_width: u32, image_height: u32) -> Option<(u32, u32, u32, u32)> {
+    pub fn clamp_to_image(
+        &self,
+        image_width: u32,
+        image_height: u32,
+    ) -> Option<(u32, u32, u32, u32)> {
         let x0 = (self.x.clamp(0.0, 1.0) * image_width as f64).floor() as i64;
         let y0 = (self.y.clamp(0.0, 1.0) * image_height as f64).floor() as i64;
         let x1 = ((self.x + self.width).clamp(0.0, 1.0) * image_width as f64).ceil() as i64;

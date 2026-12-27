@@ -1,4 +1,4 @@
-﻿use std::path::PathBuf;
+use std::path::PathBuf;
 
 /// Per-user Project Holocron data dir: `%APPDATA%\ProjectHolocron` on Windows
 /// (via `dirs::data_dir()`), matching `SqliteStorage`.
@@ -65,4 +65,3 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
     }
     Ok(())
 }
-

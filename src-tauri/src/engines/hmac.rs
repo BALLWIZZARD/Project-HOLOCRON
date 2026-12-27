@@ -1,9 +1,9 @@
+use crate::crypto::keys::KeyManager;
+use crate::models::{SignatureAlgorithm, SignaturePayloadType, SignatureRecord};
+use blake3;
 use hmac::{Hmac, Mac};
 use sha2::{Sha256, Sha512};
-use blake3;
 use subtle::ConstantTimeEq;
-use crate::models::{SignatureAlgorithm, SignatureRecord, SignaturePayloadType};
-use crate::crypto::keys::KeyManager;
 
 type HmacSha256 = Hmac<Sha256>;
 type HmacSha512 = Hmac<Sha512>;
@@ -52,11 +52,11 @@ impl HmacEngine {
         let computed = self.sign(key, algorithm, payload)?;
         let computed_bytes = hex::decode(&computed)?;
         let expected_bytes = hex::decode(expected_signature)?;
-        
+
         if computed_bytes.len() != expected_bytes.len() {
             return Ok(false);
         }
-        
+
         Ok(computed_bytes.ct_eq(&expected_bytes).into())
     }
 
@@ -72,8 +72,7 @@ impl HmacEngine {
         evidence_id: Option<String>,
         manifest_id: Option<String>,
     ) -> Result<SignatureRecord, HmacError> {
-        let key_record = key_manager.get_key(key_id)
-            .ok_or(HmacError::KeyNotFound)?;
+        let key_record = key_manager.get_key(key_id).ok_or(HmacError::KeyNotFound)?;
 
         if !key_record.active {
             return Err(HmacError::KeyInactive);
@@ -100,7 +99,8 @@ impl HmacEngine {
         record: &SignatureRecord,
         payload: &[u8],
     ) -> Result<bool, HmacError> {
-        let key_record = key_manager.get_key(&record.key_id)
+        let key_record = key_manager
+            .get_key(&record.key_id)
             .ok_or(HmacError::KeyNotFound)?;
 
         let key_bytes = hex::decode(&key_record.key_data)?;
@@ -145,9 +145,13 @@ mod tests {
         let engine = HmacEngine::new();
         let key = b"test secret key";
         let payload = b"test payload";
-        
-        let sig = engine.sign(key, SignatureAlgorithm::HmacSha256, payload).unwrap();
-        let verified = engine.verify(key, SignatureAlgorithm::HmacSha256, payload, &sig).unwrap();
+
+        let sig = engine
+            .sign(key, SignatureAlgorithm::HmacSha256, payload)
+            .unwrap();
+        let verified = engine
+            .verify(key, SignatureAlgorithm::HmacSha256, payload, &sig)
+            .unwrap();
         assert!(verified);
     }
 
@@ -156,9 +160,13 @@ mod tests {
         let engine = HmacEngine::new();
         let key = b"test secret key";
         let payload = b"test payload";
-        
-        let sig = engine.sign(key, SignatureAlgorithm::HmacSha512, payload).unwrap();
-        let verified = engine.verify(key, SignatureAlgorithm::HmacSha512, payload, &sig).unwrap();
+
+        let sig = engine
+            .sign(key, SignatureAlgorithm::HmacSha512, payload)
+            .unwrap();
+        let verified = engine
+            .verify(key, SignatureAlgorithm::HmacSha512, payload, &sig)
+            .unwrap();
         assert!(verified);
     }
 
@@ -167,9 +175,13 @@ mod tests {
         let engine = HmacEngine::new();
         let key = b"test secret key";
         let payload = b"test payload";
-        
-        let sig = engine.sign(key, SignatureAlgorithm::HmacBlake3, payload).unwrap();
-        let verified = engine.verify(key, SignatureAlgorithm::HmacBlake3, payload, &sig).unwrap();
+
+        let sig = engine
+            .sign(key, SignatureAlgorithm::HmacBlake3, payload)
+            .unwrap();
+        let verified = engine
+            .verify(key, SignatureAlgorithm::HmacBlake3, payload, &sig)
+            .unwrap();
         assert!(verified);
     }
 
@@ -179,9 +191,13 @@ mod tests {
         let key = b"test secret key";
         let payload = b"test payload";
         let wrong_payload = b"wrong payload";
-        
-        let sig = engine.sign(key, SignatureAlgorithm::HmacSha256, payload).unwrap();
-        let verified = engine.verify(key, SignatureAlgorithm::HmacSha256, wrong_payload, &sig).unwrap();
+
+        let sig = engine
+            .sign(key, SignatureAlgorithm::HmacSha256, payload)
+            .unwrap();
+        let verified = engine
+            .verify(key, SignatureAlgorithm::HmacSha256, wrong_payload, &sig)
+            .unwrap();
         assert!(!verified);
     }
 }
