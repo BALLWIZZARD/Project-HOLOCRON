@@ -1,0 +1,29 @@
+{
+  "name": "project-holocron",
+  "version": "1.0.0",
+  "description": "Offline-first evidence verification and dossier generation",
+  "private": true,
+  "workspaces": [
+    "src/renderer"
+  ],
+  "scripts": {
+    "dev": "pnpm --filter project-holocron-renderer dev",
+    "build": "pnpm --filter project-holocron-renderer build",
+    "preview": "pnpm --filter project-holocron-renderer preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "lint": "pnpm --filter project-holocron-renderer lint",
+    "typecheck": "pnpm --filter project-holocron-renderer typecheck",
+    "test": "pnpm --filter project-holocron-renderer test",
+    "test:ui": "pnpm --filter project-holocron-renderer test:ui"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "pnpm@9.0.0"
+}

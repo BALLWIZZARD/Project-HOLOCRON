@@ -1,0 +1,272 @@
+/* Ascii Art theme overrides. Scoped to [data-theme="ascii"] only. */
+
+[data-theme="ascii"] ::selection {
+  background: #16191D;
+  color: #FFFFFF;
+}
+
+[data-theme="ascii"] .font-sans {
+  font-family: var(--font-sans);
+}
+
+[data-theme="ascii"] .rounded-sm,
+[data-theme="ascii"] .rounded-md,
+[data-theme="ascii"] .rounded-lg,
+[data-theme="ascii"] .rounded-xl,
+[data-theme="ascii"] .rounded {
+  border-radius: 0;
+}
+
+[data-theme="ascii"] .shadow-sm,
+[data-theme="ascii"] .shadow-md,
+[data-theme="ascii"] .shadow-lg,
+[data-theme="ascii"] .shadow-xl {
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .btn {
+  border-radius: 0;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  transition-duration: 150ms;
+}
+
+[data-theme="ascii"] .btn-primary {
+  border-color: #16191D;
+}
+
+[data-theme="ascii"] .card {
+  border-radius: 0;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .workspace-panel {
+  border-radius: 0;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .workspace-panel:hover {
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .workspace-panel-header {
+  border-bottom-style: dashed;
+}
+
+[data-theme="ascii"] .layout-header {
+  border-bottom-style: dashed;
+}
+
+[data-theme="ascii"] .input,
+[data-theme="ascii"] .select {
+  border-radius: 0;
+  font-family: var(--font-mono);
+}
+
+[data-theme="ascii"] .input-label {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: var(--font-size-xs);
+}
+
+[data-theme="ascii"] .badge {
+  border-radius: 0;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+[data-theme="ascii"] .dropdown-menu {
+  border-radius: 0;
+  box-shadow: none;
+  border-color: var(--color-border-secondary);
+}
+
+[data-theme="ascii"] .dropdown-item {
+  font-family: var(--font-mono);
+}
+
+[data-theme="ascii"] .modal {
+  border-radius: 0;
+  border: 1px solid #16191D;
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .modal-title {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+[data-theme="ascii"] .toast {
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--font-mono);
+}
+
+[data-theme="ascii"] .table th {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: var(--font-size-xs);
+}
+
+[data-theme="ascii"] .tabs,
+[data-theme="ascii"] .tab {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+[data-theme="ascii"] .tab {
+  border-radius: 0;
+}
+
+[data-theme="ascii"] .progress,
+[data-theme="ascii"] .progress-bar {
+  border-radius: 0;
+}
+
+[data-theme="ascii"] .evidence-item {
+  border-radius: 0;
+}
+
+[data-theme="ascii"] .sidebar-brand-name {
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+}
+
+[data-theme="ascii"] .sidebar-nav-label,
+[data-theme="ascii"] .sidebar-nav-num {
+  font-family: var(--font-mono);
+}
+
+[data-theme="ascii"] .sidebar-nav-item.active {
+  background: #E7EAF3;
+  color: #16191D;
+}
+
+[data-theme="ascii"] .sidebar-nav-item.active::before {
+  background: #16191D;
+}
+
+[data-theme="ascii"] .sidebar-nav-item.active .sidebar-nav-num {
+  color: #51566B;
+}
+
+[data-theme="ascii"] .sidebar-nav-item:hover {
+  color: var(--color-sidebar-text);
+}
+
+[data-theme="ascii"] .sidebar-nav-item.active:hover {
+  color: #16191D;
+}
+
+[data-theme="ascii"] .display-hero {
+  letter-spacing: 0;
+}
+
+[data-theme="ascii"] .timeline-workspace .border-l-2 {
+  border-left-style: dashed;
+}
+
+[data-theme="ascii"] .timeline-event-item > span.absolute {
+  border-radius: 0;
+}
+
+[data-theme="ascii"] .checkbox,
+[data-theme="ascii"] .radio {
+  border-radius: 0;
+}
+
+[data-theme="ascii"] .empty-state-title {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+[data-theme="ascii"] .status-indicator,
+[data-theme="ascii"] .status-dot {
+  border-radius: 0;
+}
+
+/* Helpers hidden in other themes, shown only in Ascii Art */
+.header-status-ascii,
+.evidence-record-label {
+  display: none;
+}
+
+[data-theme="ascii"] .header-status-ascii {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--color-text-secondary);
+  border-left: 1px dashed var(--color-border-primary);
+  padding-left: var(--space-3);
+  margin-left: var(--space-1);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  [data-theme="ascii"] .header-status-ascii {
+    display: none;
+  }
+}
+
+[data-theme="ascii"] .evidence-record-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--color-text-secondary);
+  margin-bottom: 2px;
+}
+
+[data-theme="ascii"] .btn-primary::before,
+[data-theme="ascii"] .btn-secondary::before {
+  content: "[ ";
+}
+
+[data-theme="ascii"] .btn-primary::after,
+[data-theme="ascii"] .btn-secondary::after {
+  content: " ]";
+}
+
+[data-theme="ascii"] .btn-primary:hover:not(:disabled) {
+  background: transparent;
+  border-color: #16191D;
+  color: #16191D;
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .btn-secondary:hover:not(:disabled) {
+  background: #16191D;
+  border-color: #16191D;
+  color: #F5F5F5;
+  box-shadow: none;
+}
+
+[data-theme="ascii"] .verdict-display {
+  border: 2px solid currentColor;
+  padding: 0.3em 0.45em;
+  display: inline-block;
+}
+
+[data-theme="ascii"] .evidence-item {
+  border-style: dashed;
+}
+
+[data-theme="ascii"] [class*="bg-blue-500"],
+[data-theme="ascii"] [class*="bg-purple-500"],
+[data-theme="ascii"] [class*="bg-green-500"],
+[data-theme="ascii"] [class*="bg-orange-500"],
+[data-theme="ascii"] [class*="bg-gray-500"] {
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+}

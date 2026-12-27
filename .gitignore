@@ -1,0 +1,110 @@
+# Dependencies
+node_modules/
+target/
+
+# Build outputs
+dist/
+build/
+*.exe
+*.msi
+*.dmg
+*.app
+*.deb
+*.rpm
+*.snap
+*.flatpak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Testing
+coverage/
+.nyc_output/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Secrets and credentials
+secrets*
+.secrets*
+credentials*
+.npmrc
+.pypirc
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+ENV/
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Tauri updater signing keys (private key kept by maintainers only)
+src-tauri/tauri-updater-keys/
+*.update-key
+update.key
+update.key.pub
+
+# Temporary
+tmp/
+temp/
+.tmp/
+*.tmp
+*.temp
+
+# Download/extraction artifacts
+gitver.zip
+repo.zip
+gitver_extracted/
+eng.traineddata
+
+# Stale duplicate working tree
+/project HOLOCRON/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Keys and certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.p8
+*.asc
+*.gpg
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+*.ppk
+*.jks
+*.keystore
+*.kcsr
+
+# Demo data
+demo-data/

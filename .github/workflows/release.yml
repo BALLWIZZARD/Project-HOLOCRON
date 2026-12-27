@@ -1,0 +1,127 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g., v1.0.0)'
+        required: true
+        type: string
+
+env:
+  RUST_VERSION: "1.75"
+  NODE_VERSION: "20"
+  PNPM_VERSION: "9"
+
+jobs:
+  build-and-release:
+    name: Build & Release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+      
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target
+            node_modules
+            src/renderer/node_modules
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Build frontend
+        run: pnpm build
+        working-directory: ./src/renderer
+      
+      - name: Build Tauri app
+        run: cargo tauri build --target x86_64-pc-windows-msvc --release
+        working-directory: ./src-tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+      
+      - name: Generate checksums
+        run: |
+          $exe = "src-tauri/target/x86_64-pc-windows-msvc/release/project_holocron.exe"
+          $sha256 = (Get-FileHash -Algorithm SHA256 $exe).Hash
+          $blake3 = & blake3 $exe
+          Write-Output "SHA256: $sha256"
+          Write-Output "BLAKE3: $blake3"
+          Set-Content -Path "$exe.sha256" -Value $sha256
+          Set-Content -Path "$exe.blake3" -Value $blake3
+        shell: pwsh
+      
+      - name: Create SBOM
+        run: |
+          cargo install cargo-sbom
+          cargo sbom --target x86_64-pc-windows-msvc --output sbom.spdx.json
+        working-directory: ./src-tauri
+      
+      - name: Sign executable
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        run: |
+          signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "src-tauri/target/x86_64-pc-windows-msvc/release/project_holocron.exe"
+        shell: pwsh
+        env:
+          SIGNTOOL_CERT_THUMBPRINT: ${{ secrets.SIGNTOOL_CERT_THUMBPRINT }}
+          SIGNTOOL_PASSWORD: ${{ secrets.SIGNTOOL_PASSWORD }}
+      
+      - name: Verify signature
+        run: |
+          sigcheck -q "src-tauri/target/x86_64-pc-windows-msvc/release/project_holocron.exe"
+        shell: pwsh
+      
+      - name: Create release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Project Holocron ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/project_holocron.exe
+            src-tauri/target/x86_64-pc-windows-msvc/release/project_holocron.exe.sha256
+            src-tauri/target/x86_64-pc-windows-msvc/release/project_holocron.exe.blake3
+            src-tauri/sbom.spdx.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Upload installer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project Holocron-installer
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Project Holocron_*.exe
+          retention-days: 30

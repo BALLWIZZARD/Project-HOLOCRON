@@ -1,0 +1,7 @@
+body { font-family: Georgia, 'Times New Roman', serif; color: #111; margin: 2cm; }
+h1, h2, h3 { color: #1a1a2e; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #999; padding: 6px 8px; text-align: left; font-size: 10pt; }
+th { background: #e8e8e8; }
+code, .mono { font-family: Consolas, monospace; font-size: 8.5pt; word-break: break-all; }
+@media print { .no-print { display: none; } @page { margin: 2cm; } }
