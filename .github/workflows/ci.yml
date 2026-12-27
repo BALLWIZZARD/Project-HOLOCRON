@@ -110,7 +110,7 @@ jobs:
         working-directory: ./src-tauri
       
       - name: Run frontend tests
-        run: pnpm test --run
+        run: pnpm test:run
         working-directory: ./src/renderer
 
   build:
@@ -157,8 +157,8 @@ jobs:
         working-directory: ./src/renderer
       
       - name: Build Tauri app
-        run: cargo tauri build --target x86_64-pc-windows-msvc --release
-        working-directory: ./src-tauri
+        run: pnpm tauri build --target x86_64-pc-windows-msvc
+        working-directory: .
       
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

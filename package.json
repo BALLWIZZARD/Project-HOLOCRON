@@ -16,6 +16,7 @@
     "lint": "pnpm --filter project-holocron-renderer lint",
     "typecheck": "pnpm --filter project-holocron-renderer typecheck",
     "test": "pnpm --filter project-holocron-renderer test",
+"test:run": "pnpm --filter project-holocron-renderer test:run",
     "test:ui": "pnpm --filter project-holocron-renderer test:ui"
   },
   "devDependencies": {
