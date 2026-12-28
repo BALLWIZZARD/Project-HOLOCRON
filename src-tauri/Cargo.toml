@@ -92,7 +92,5 @@ tempfile = "3"
 [patch.crates-io]
 constant_time_eq = { path = "../vendor/constant_time_eq" }
 num-bigint-dig = { path = "../vendor/num-bigint-dig" }
-tauri-runtime = { path = "../vendor/tauri-runtime" }
-tauri-runtime-wry = { path = "../vendor/tauri-runtime-wry" }
 rfd = { path = "../vendor/rfd" }
 windows_x86_64_msvc = { path = "../vendor/windows_x86_64_msvc" }
