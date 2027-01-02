@@ -90,4 +90,3 @@ tempfile = "3"
 constant_time_eq = { path = "../vendor/constant_time_eq" }
 num-bigint-dig = { path = "../vendor/num-bigint-dig" }
 rfd = { path = "../vendor/rfd" }
-windows_x86_64_msvc = { path = "../vendor/windows_x86_64_msvc" }

@@ -45,7 +45,7 @@ jobs:
             src-tauri/target
             node_modules
             src/renderer/node_modules
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-v2
       
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -102,7 +102,7 @@ jobs:
             src-tauri/target
             node_modules
             src/renderer/node_modules
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-v2
       
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -200,7 +200,7 @@ jobs:
             src-tauri/target
             node_modules
             src/renderer/node_modules
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-v2
       
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
