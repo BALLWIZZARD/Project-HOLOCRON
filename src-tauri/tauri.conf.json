@@ -65,12 +65,14 @@
       }
     }
   },
-  "updater": {
-    "active": true,
-    "dialog": false,
-    "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUyNEI5RTNFNTEwQkYzNDkKUldSSjh3dFJQcDVMVWtyMUcrTmtST1h3aXREdG94bHlWc2p1UjNibkVHbm92UHZnQS9SQ21nc3EK",
-    "endpoints": [
-      "https://raw.githubusercontent.com/project-holocron/project-holocron/main/update.json"
-    ]
+  "plugins": {
+    "updater": {
+      "active": true,
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUyNEI5RTNFNTEwQkYzNDkKUldSSjh3dFJQcDVMVWtyMUcrTmtST1h3aXREdG94bHlWc2p1UjNibkVHbm92UHZnQS9SQ21nc3EK",
+      "endpoints": [
+        "https://raw.githubusercontent.com/project-holocron/project-holocron/main/update.json"
+      ]
+    }
   }
 }

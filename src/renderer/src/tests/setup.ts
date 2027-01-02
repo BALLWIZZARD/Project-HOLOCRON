@@ -12,7 +12,8 @@ function toNodeBuffer(x: unknown): unknown {
   if (typeof x === 'object' && typeof (x as { length?: unknown }).length === 'number' && (x as { buffer?: unknown }).buffer) {
     const buf = (x as { buffer: unknown }).buffer;
     if (buf && (buf instanceof ArrayBuffer || (buf as { constructor?: { name?: string } }).constructor?.name === 'ArrayBuffer')) {
-      return Buffer.from(x as ArrayBufferView);
+      const view = x as ArrayBufferView;
+      return Buffer.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
     }
   }
   if (x instanceof ArrayBuffer || (x as { constructor?: { name?: string } })?.constructor?.name === 'ArrayBuffer') {
@@ -31,14 +32,19 @@ const wrapSubtle = (subtle: SubtleCrypto): SubtleCrypto => {
   for (const key of Object.getOwnPropertyNames(Object.getPrototypeOf(subtle))) {
     const val = (subtle as unknown as Record<string, unknown>)[key];
     if (typeof val === 'function') {
-      (wrapped as unknown as Record<string, unknown>)[key] = (...args: unknown[]) => (val as Function).apply(subtle, args.map(toNodeBuffer));
+      const fn = val as (this: unknown, ...args: unknown[]) => unknown;
+      (wrapped as unknown as Record<string, unknown>)[key] = (...args: unknown[]) => fn.apply(subtle, args.map(toNodeBuffer));
     } else {
       (wrapped as unknown as Record<string, unknown>)[key] = val;
     }
   }
   return wrapped;
 };
-const nodeCrypto = { getRandomValues: webcrypto.getRandomValues.bind(webcrypto), randomUUID, subtle: wrapSubtle(webcrypto.subtle) } as Crypto;
+const nodeCrypto = {
+  getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+  randomUUID,
+  subtle: wrapSubtle(webcrypto.subtle as unknown as SubtleCrypto),
+} as Crypto;
 if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto?.subtle) {
   Object.defineProperty(globalThis, 'crypto', { value: nodeCrypto, configurable: true, writable: true });
 } else {
