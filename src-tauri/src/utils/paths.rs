@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Per-user Project Holocron data dir: `%APPDATA%\ProjectHolocron` on Windows
 /// (via `dirs::data_dir()`), matching `SqliteStorage`.
@@ -18,7 +18,7 @@ pub fn ensure_dir_exists(path: &PathBuf) -> std::io::Result<()> {
     std::fs::create_dir_all(path)
 }
 
-pub fn get_content_address_path(base: &PathBuf, hash: &str) -> PathBuf {
+pub fn get_content_address_path(base: &Path, hash: &str) -> PathBuf {
     let first = &hash[..2.min(hash.len())];
     let second = &hash[2.min(hash.len())..4.min(hash.len())];
     base.join(first).join(second).join(hash)

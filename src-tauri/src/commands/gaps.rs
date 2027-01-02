@@ -56,13 +56,12 @@ pub async fn get_readiness(
 ) -> Result<ReadinessAssessment, String> {
     // Fresh assessment from current evidence (does not persist a new report).
     let report = build_report(project_id, temporal_threshold_hours, &storage, &timeline_engine)?;
-    let mut assessment = report.readiness();
     // Recompute check counts/explanation from the engine for a faithful breakdown.
     let evidence = storage
         .list_evidence(&report.project_id)
         .map_err(|e| e.to_string())?;
     let orphans = orphan_ids(&evidence);
-    assessment = GapEngine::new().assess_readiness(&evidence, &orphans, &report.gaps);
+    let assessment = GapEngine::new().assess_readiness(&evidence, &orphans, &report.gaps);
     Ok(assessment)
 }
 

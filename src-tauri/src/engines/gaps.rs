@@ -57,7 +57,7 @@ impl GapEngine {
         let readiness = self.assess_readiness(evidence, orphan_ids, &gaps);
         let mut summary = self.compute_summary(&gaps);
         summary.readiness_score = readiness.score;
-        summary.readiness_level = readiness.level.clone();
+        summary.readiness_level = readiness.level;
         summary.evidence_count = evidence.len();
         GapReport {
             id: uuid::Uuid::now_v7().to_string(),
@@ -66,7 +66,7 @@ impl GapEngine {
             gaps,
             summary,
             readiness_score: readiness.score,
-            readiness_level: readiness.level.clone(),
+            readiness_level: readiness.level,
             readiness_risk_label: readiness.risk_label.clone(),
             evidence_count: evidence.len(),
         }
@@ -81,11 +81,12 @@ impl GapEngine {
             }
         }
         if let Some(doc) = &item.metadata.document {
-            for cand in [doc.subject.as_deref(), doc.title.as_deref()] {
-                if let Some(v) = cand {
-                    if !v.trim().is_empty() {
-                        return Some(v.trim().to_string());
-                    }
+            for v in [doc.subject.as_deref(), doc.title.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                if !v.trim().is_empty() {
+                    return Some(v.trim().to_string());
                 }
             }
         }
@@ -354,7 +355,7 @@ impl GapEngine {
         let mut gaps = Vec::new();
         let threshold = chrono::Duration::hours(self.temporal_threshold_hours as i64);
         let mut sorted = timeline.events.clone();
-        sorted.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        sorted.sort_by_key(|a| a.timestamp);
         for w in sorted.windows(2) {
             let diff = w[1].timestamp - w[0].timestamp;
             if diff > threshold {
@@ -563,11 +564,6 @@ impl GapEngine {
                 ids, "Remove the duplicate or document why the duplicate copy is retained."))
             .collect()
     }
-    // Back-compat alias used by older internal callers/tests.
-    fn detect_redundancy_gaps(&self, project_id: &str, evidence: &[EvidenceItem]) -> Vec<Gap> {
-        self.detect_duplicate_hash_gaps(project_id, evidence)
-    }
-
     fn compute_summary(&self, gaps: &[Gap]) -> GapSummary {
         let mut by_severity = HashMap::new();
         let mut by_type = HashMap::new();

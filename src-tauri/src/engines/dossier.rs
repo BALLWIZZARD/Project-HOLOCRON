@@ -1,8 +1,7 @@
-use crate::engines::ManifestEngine;
 use crate::models::seal::SealMetadata;
 use crate::models::{
-    DossierExport, DossierFormat, DossierSection, DossierSectionType, DossierTemplate,
-    EvidenceItem, GapReport, Manifest, Project, RedactionRecord, Timeline, WatermarkConfig,
+    DossierExport, DossierFormat, DossierTemplate, EvidenceItem, GapReport, Manifest, Project,
+    RedactionRecord, Timeline, WatermarkConfig,
 };
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
@@ -14,6 +13,7 @@ impl DossierEngine {
         Self
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn create_dossier(
         &self,
         project_id: String,
@@ -203,7 +203,7 @@ impl DossierEngine {
         dossier: &DossierExport,
         evidence: &[EvidenceItem],
         manifest: Option<&Manifest>,
-        template: &DossierTemplate,
+        _template: &DossierTemplate,
     ) -> Result<(), DossierError> {
         use std::io::Write;
         use zip::write::FileOptions;
@@ -269,7 +269,7 @@ impl DossierEngine {
             m
         });
         let mut sorted = evidence.to_vec();
-        sorted.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        sorted.sort_by_key(|a| a.created_at);
         let data = DossierPackageData {
             project,
             dossier_name: dossier.name.clone(),
@@ -326,7 +326,7 @@ impl DossierEngine {
         s.push_str("<section class=\"cover\">\n");
         s.push_str("<p class=\"brand\">PROJECT HOLOCRON</p>\n");
         s.push_str(&format!("<h1>{}</h1>\n", esc(&data.dossier_name)));
-        s.push_str(&format!("<p class=\"subtitle\">Evidence Dossier</p>\n"));
+        s.push_str("<p class=\"subtitle\">Evidence Dossier</p>\n");
         s.push_str("<table class=\"cover-meta\">\n");
         s.push_str(&format!("<tr><th>Project</th><td>{}</td></tr>\n", esc(&data.project.name)));
         s.push_str(&format!(
@@ -1005,6 +1005,10 @@ fn seal_type_label(seal: Option<&SealMetadata>) -> String {
         Some(s) => match s.mode {
             crate::models::seal::SealMode::StandardSha256 => "Standard SHA-256".to_string(),
             crate::models::seal::SealMode::HmacSha256 => "HMAC-SHA256 signed".to_string(),
+            crate::models::seal::SealMode::HmacSha512 => "HMAC-SHA512 signed".to_string(),
+            crate::models::seal::SealMode::HmacBlake3 => "HMAC-Blake3 signed".to_string(),
+            crate::models::seal::SealMode::StandardSha3_256 => "Standard SHA3-256".to_string(),
+            crate::models::seal::SealMode::Aes256Gcm => "AES-256-GCM encrypted".to_string(),
         },
     }
 }
@@ -1140,7 +1144,6 @@ impl Default for DossierEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::evidence::{EvidenceCategory, EvidenceItem};
 
     #[test]
     fn test_create_dossier() {

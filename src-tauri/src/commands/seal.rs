@@ -4,7 +4,6 @@ use crate::models::seal::{
     CreateSealRequest, CreateSealResponse, SealVerificationInput, VerificationResult,
 };
 use crate::storage::sqlite::SqliteStorage;
-use base64::Engine as _;
 use std::sync::Arc;
 use tauri::State;
 
@@ -29,6 +28,7 @@ pub async fn verify_seal(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn export_sealed_dossier(
     project_id: String,
     manifest_id: String,

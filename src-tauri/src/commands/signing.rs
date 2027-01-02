@@ -186,10 +186,10 @@ pub async fn sign_manifest(
 
 #[tauri::command]
 pub async fn verify_signature(
-    signature_id: String,
-    storage: State<'_, Arc<SqliteStorage>>,
-    key_manager: State<'_, Arc<KeyManager>>,
-    hmac_engine: State<'_, Arc<HmacEngine>>,
+    _signature_id: String,
+    _storage: State<'_, Arc<SqliteStorage>>,
+    _key_manager: State<'_, Arc<KeyManager>>,
+    _hmac_engine: State<'_, Arc<HmacEngine>>,
 ) -> Result<bool, String> {
     // This would need to fetch the signature and its payload
     // For now, return a placeholder

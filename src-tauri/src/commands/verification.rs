@@ -1,5 +1,4 @@
 use crate::engines::verification::{ProjectVerificationReport, VerificationEngine};
-use crate::models::evidence::EvidenceItem;
 use crate::storage::sqlite::SqliteStorage;
 use std::sync::Arc;
 use tauri::State;

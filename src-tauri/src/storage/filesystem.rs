@@ -15,7 +15,7 @@ impl FilesystemStorage {
 
     pub fn store_evidence(
         &self,
-        evidence: &EvidenceItem,
+        _evidence: &EvidenceItem,
         source_path: &Path,
     ) -> Result<PathBuf, FilesystemError> {
         let hash = self.compute_content_address(source_path)?;

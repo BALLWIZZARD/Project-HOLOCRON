@@ -2,8 +2,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum SignatureAlgorithm {
+    #[default]
     HmacSha256,
     HmacSha512,
     HmacBlake3,
@@ -33,12 +34,6 @@ impl SignatureAlgorithm {
 
     pub fn is_asymmetric(&self) -> bool {
         matches!(self, SignatureAlgorithm::Ed25519 | SignatureAlgorithm::RsaPssSha256)
-    }
-}
-
-impl Default for SignatureAlgorithm {
-    fn default() -> Self {
-        SignatureAlgorithm::HmacSha256
     }
 }
 
@@ -80,6 +75,7 @@ pub struct SignatureRecord {
 }
 
 impl SignatureRecord {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         evidence_id: Option<String>,
         manifest_id: Option<String>,

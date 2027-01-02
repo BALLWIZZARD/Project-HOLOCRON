@@ -1,10 +1,7 @@
 use crate::crypto::keys::KeyManager;
 use crate::engines::ManifestEngine;
 use crate::models::{
-    evidence::EvidenceItem,
-    hash::{HashAlgorithm, HashRecord},
-    key::KeyRecord,
-    manifest::Manifest,
+    hash::HashAlgorithm,
     seal::{
         CreateSealRequest, CreateSealResponse, EvidenceFileInput, FileVerificationResult,
         FileVerificationStatus, SealMetadata, SealMode, SealVerificationInput, SealedDossier,
@@ -12,16 +9,21 @@ use crate::models::{
     },
 };
 use crate::storage::sqlite::SqliteStorage;
-use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
-use argon2::password_hash::{rand_core::OsRng, SaltString};
+use aes_gcm::aead::Aead;
+use aes_gcm::Aes256Gcm;
+use argon2::password_hash::rand_core::OsRng;
+use argon2::password_hash::SaltString;
 use argon2::{Argon2, PasswordHasher};
+use base64::Engine as _;
 use blake3;
 use chrono::Utc;
 use cipher::generic_array::GenericArray;
 use hex;
 use hmac::{Hmac, Mac};
+use rand::Rng;
 use sha2::{Digest, Sha256, Sha512};
 use sha3::Sha3_256;
+use std::str::FromStr;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -108,8 +110,10 @@ impl SealEngine {
                         self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
 
                     let key = GenericArray::from_slice(&key_material[..32]);
-                    let cipher = Aes256Gcm::new(key);
-                    let nonce_bytes = aes_gcm::Nonce::generate(&mut OsRng);
+                    let cipher: Aes256Gcm = aes_gcm::KeyInit::new(key);
+                    let mut nonce_bytes = [0u8; 12];
+                    OsRng.fill(&mut nonce_bytes);
+                    let nonce_bytes = aes_gcm::Nonce::from(nonce_bytes);
 
                     let encrypted = cipher
                         .encrypt(&nonce_bytes, manifest_bytes.as_ref())
@@ -200,7 +204,8 @@ impl SealEngine {
 
         for ref_evidence in &sealed_dossier.evidence_index {
             let result = if let Some(file_input) = evidence_map.get(&ref_evidence.evidence_id) {
-                let file_bytes = base64::decode(&file_input.base64_data)
+                let file_bytes = base64::engine::general_purpose::STANDARD
+                    .decode(&file_input.base64_data)
                     .map_err(|_| SealError::InvalidBase64)?;
 
                 let expected_hash = ref_evidence.expected_hashes.iter().find(|h| {
@@ -214,15 +219,14 @@ impl SealEngine {
                     let algo = HashAlgorithm::from_str(expected.algorithm.as_str())
                         .unwrap_or(HashAlgorithm::Sha256);
                     let actual_hash = self.compute_file_hash(&file_bytes, algo);
-                    if subtle_constant_time_eq(&actual_hash.as_bytes(), &expected.digest.as_bytes())
-                    {
+                    if subtle_constant_time_eq(actual_hash.as_bytes(), expected.digest.as_bytes()) {
                         FileVerificationResult {
                             evidence_id: ref_evidence.evidence_id.clone(),
                             name: ref_evidence.name.clone(),
                             status: FileVerificationStatus::Valid,
                             expected_hash: Some(expected.digest.clone()),
                             actual_hash: Some(actual_hash),
-                            algorithm: Some(expected.algorithm.clone()),
+                            algorithm: Some(algo.as_str().to_string()),
                             error: None,
                             verified_at: Utc::now(),
                         }
@@ -234,7 +238,7 @@ impl SealEngine {
                             status: FileVerificationStatus::HashMismatch,
                             expected_hash: Some(expected.digest.clone()),
                             actual_hash: Some(actual_hash),
-                            algorithm: Some(expected.algorithm.clone()),
+                            algorithm: Some(algo.as_str().to_string()),
                             error: Some("File content has been modified".to_string()),
                             verified_at: Utc::now(),
                         }
@@ -288,7 +292,7 @@ impl SealEngine {
             SealMode::HmacSha256 => {
                 let passphrase = input.passphrase.ok_or(SealError::PassphraseRequired)?;
                 let key_material =
-                    self.verify_hmac_key(&passphrase, &seal, HashAlgorithm::Sha256)?;
+                    self.verify_hmac_key(&passphrase, seal, HashAlgorithm::Sha256)?;
 
                 let mut mac = Hmac::<Sha256>::new_from_slice(&key_material)?;
                 mac.update(&manifest_bytes);
@@ -303,7 +307,7 @@ impl SealEngine {
             SealMode::HmacSha512 => {
                 let passphrase = input.passphrase.ok_or(SealError::PassphraseRequired)?;
                 let key_material =
-                    self.verify_hmac_key(&passphrase, &seal, HashAlgorithm::Sha512)?;
+                    self.verify_hmac_key(&passphrase, seal, HashAlgorithm::Sha512)?;
 
                 let mut mac = Hmac::<Sha512>::new_from_slice(&key_material)?;
                 mac.update(&manifest_bytes);
@@ -349,11 +353,11 @@ impl SealEngine {
                 let (key_material, _) = self.derive_hmac_key(&passphrase, HashAlgorithm::Sha256)?;
 
                 let key = GenericArray::from_slice(&key_material[..32]);
-                let cipher = Aes256Gcm::new(key);
+                let cipher: Aes256Gcm = aes_gcm::KeyInit::new(key);
 
                 let nonce_slice = GenericArray::from_slice(&[0u8; 12]);
                 let decrypted = cipher
-                    .decrypt(nonce_slice, &manifest_bytes)
+                    .decrypt(nonce_slice, manifest_bytes.as_ref())
                     .map_err(|_| SealError::DecryptionFailed)?;
 
                 let decrypted_hash = self.compute_manifest_hash(&decrypted, &seal.mode);
@@ -436,7 +440,7 @@ impl SealEngine {
     fn derive_hmac_key(
         &self,
         passphrase: &str,
-        hash_algo: HashAlgorithm,
+        _hash_algo: HashAlgorithm,
     ) -> Result<(Vec<u8>, String), SealError> {
         let salt = SaltString::generate(&mut OsRng);
         let argon2 = Argon2::default();
@@ -458,7 +462,7 @@ impl SealEngine {
         &self,
         passphrase: &str,
         seal: &SealMetadata,
-        hash_algo: HashAlgorithm,
+        _hash_algo: HashAlgorithm,
     ) -> Result<Vec<u8>, SealError> {
         let salt = seal
             .passphrase_salt
@@ -524,9 +528,7 @@ mod tests {
     use super::*;
     use crate::crypto::keys::KeyManager;
     use crate::storage::SqliteStorage;
-    use chrono::Utc;
     use std::sync::Arc;
-    use uuid::Uuid;
 
     #[test]
     fn test_compute_manifest_hash() {

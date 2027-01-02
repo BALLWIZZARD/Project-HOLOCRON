@@ -1,8 +1,6 @@
 use crate::models::{
     CustodyEntry, EvidenceMetadata, HashRecord, Manifest, ManifestEntry, ManifestFormat,
-    SignatureRecord,
 };
-use std::collections::HashMap;
 
 pub struct ManifestEngine;
 
@@ -115,7 +113,7 @@ impl ManifestEngine {
             }
             ManifestFormat::Csv => {
                 let mut wtr = csv::Writer::from_writer(vec![]);
-                wtr.write_record(&[
+                wtr.write_record([
                     "evidence_id",
                     "name",
                     "algorithm",
@@ -125,7 +123,7 @@ impl ManifestEngine {
                 ])?;
                 for entry in &manifest.entries {
                     for hash in &entry.hash_records {
-                        wtr.write_record(&[
+                        wtr.write_record([
                             &entry.evidence_id,
                             &entry.name,
                             &format!("{:?}", hash.algorithm),

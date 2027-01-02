@@ -1,3 +1,4 @@
+#![allow(deprecated, unexpected_cfgs, dead_code)]
 // Copyright 2018 Stichting Organism
 //
 // Copyright 2018 Friedel Ziegelmayer

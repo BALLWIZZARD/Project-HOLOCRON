@@ -162,7 +162,7 @@ impl RedactionRule {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RedactionLocation {
     pub page: Option<u32>,
     pub x: Option<f64>,
@@ -189,6 +189,7 @@ pub struct RedactionRecord {
 }
 
 impl RedactionRecord {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         evidence_id: String,
         rule_id: String,

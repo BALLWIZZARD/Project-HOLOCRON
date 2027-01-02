@@ -1,6 +1,6 @@
 use crate::models::{
-    PIIDetection, PIIDetectionResult, RedactionAction, RedactionLocation, RedactionRecord,
-    RedactionRule, RedactionRuleType,
+    PIIDetection, PIIDetectionResult, RedactionAction, RedactionLocation, RedactionRule,
+    RedactionRuleType,
 };
 use regex::Regex;
 use std::collections::HashMap;
@@ -332,21 +332,6 @@ impl Default for RedactionEngine {
     }
 }
 
-impl Default for RedactionLocation {
-    fn default() -> Self {
-        Self {
-            page: None,
-            x: None,
-            y: None,
-            width: None,
-            height: None,
-            offset: None,
-            length: None,
-            metadata_key: None,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,7 +412,7 @@ mod tests {
     #[test]
     fn test_rgba_black_box_only_touches_rect() {
         // 4x2 image of white pixels
-        let mut px = vec![255u8, 255, 255, 255].repeat(8);
+        let mut px = [255u8, 255, 255, 255].repeat(8);
         let rects = vec![rect(
             0.0,
             0.0,

@@ -1,7 +1,5 @@
 use crate::models::dossier::DossierExport;
-use crate::models::evidence::{
-    CustodyAction, CustodyEntry, EvidenceCategory, EvidenceItem, EvidenceMetadata,
-};
+use crate::models::evidence::{CustodyEntry, EvidenceItem};
 use crate::models::gap::GapReport;
 use crate::models::key::KeyRecord;
 use crate::models::manifest::Manifest;
@@ -10,13 +8,10 @@ use crate::models::redaction::RedactionRule;
 use crate::models::*;
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
-use std::path::PathBuf;
 use std::sync::Arc;
-use uuid::Uuid;
 
 pub struct SqliteStorage {
     conn: Arc<parking_lot::Mutex<Connection>>,
-    db_path: PathBuf,
 }
 
 impl SqliteStorage {
@@ -30,7 +25,7 @@ impl SqliteStorage {
         let db_path = app_dir.join("project_holocron.db");
         let conn = Connection::open(&db_path)?;
 
-        let storage = Self { conn: Arc::new(parking_lot::Mutex::new(conn)), db_path };
+        let storage = Self { conn: Arc::new(parking_lot::Mutex::new(conn)) };
 
         storage.initialize_schema()?;
         Ok(storage)
@@ -1104,7 +1099,7 @@ impl SqliteStorage {
         match row {
             Some((id, pid, generated_at, gaps, summary)) => {
                 let score = summary.readiness_score;
-                let level = summary.readiness_level.clone();
+                let level = summary.readiness_level;
                 let count = summary.evidence_count;
                 Ok(Some(GapReport {
                     id,

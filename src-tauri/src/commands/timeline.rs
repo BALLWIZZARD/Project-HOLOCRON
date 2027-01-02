@@ -62,6 +62,7 @@ pub async fn get_timeline(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn get_timeline_events(
     project_id: String,
     start: Option<String>,

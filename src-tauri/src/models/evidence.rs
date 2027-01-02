@@ -27,18 +27,12 @@ pub struct EvidenceItem {
     pub redactions: Vec<RedactionRecord>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct EvidenceMetadata {
     pub filesystem: Option<FilesystemMetadata>,
     pub exif: Option<HashMap<String, serde_json::Value>>,
     pub document: Option<DocumentMetadata>,
     pub custom: HashMap<String, serde_json::Value>,
-}
-
-impl Default for EvidenceMetadata {
-    fn default() -> Self {
-        Self { filesystem: None, exif: None, document: None, custom: HashMap::new() }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,7 +54,7 @@ pub struct DocumentMetadata {
     pub page_count: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum EvidenceCategory {
     Document,
     Image,
@@ -71,13 +65,8 @@ pub enum EvidenceCategory {
     Log,
     Database,
     SourceCode,
+    #[default]
     Other,
-}
-
-impl Default for EvidenceCategory {
-    fn default() -> Self {
-        EvidenceCategory::Other
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

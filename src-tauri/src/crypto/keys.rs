@@ -1,11 +1,10 @@
-use crate::models::key::{KeyAlgorithm, KeyRecord, KeyType};
+use crate::models::key::{KeyAlgorithm, KeyRecord};
 use crate::storage::SqliteStorage;
 use argon2::password_hash::{
     rand_core::{OsRng, RngCore},
     SaltString,
 };
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
-use chrono::Utc;
 use ed25519_dalek::{Signer, SigningKey, Verifier, VerifyingKey};
 use parking_lot::RwLock;
 use rsa::{
@@ -15,7 +14,6 @@ use rsa::{
 };
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
-use uuid::Uuid;
 
 pub struct KeyManager {
     storage: Arc<SqliteStorage>,

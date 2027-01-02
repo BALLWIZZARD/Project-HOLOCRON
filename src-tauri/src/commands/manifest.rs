@@ -1,8 +1,5 @@
 use crate::engines::manifest::ManifestEngine;
-use crate::models::evidence::{CustodyEntry, EvidenceMetadata};
-use crate::models::hash::HashRecord;
-use crate::models::manifest::{Manifest, ManifestEntry, ManifestFormat};
-use crate::models::signature::SignatureRecord;
+use crate::models::manifest::{Manifest, ManifestFormat};
 use crate::storage::sqlite::SqliteStorage;
 use std::sync::Arc;
 use tauri::State;
@@ -56,8 +53,8 @@ pub async fn update_manifest(
 
 #[tauri::command]
 pub async fn delete_manifest(
-    id: String,
-    storage: State<'_, Arc<SqliteStorage>>,
+    _id: String,
+    _storage: State<'_, Arc<SqliteStorage>>,
 ) -> Result<(), String> {
     // Would need to add delete to storage
     Ok(())

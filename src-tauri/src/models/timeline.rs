@@ -72,8 +72,9 @@ impl TimelineEventType {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum TimelineSortMode {
+    #[default]
     Chronological,
     Creation,
     Capture,
@@ -103,14 +104,9 @@ impl TimelineSortMode {
     }
 }
 
-impl Default for TimelineSortMode {
-    fn default() -> Self {
-        Self::Chronological
-    }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum TimelineGroupBy {
+    #[default]
     Day,
     Week,
     Month,
@@ -144,12 +140,6 @@ impl TimelineGroupBy {
     }
 }
 
-impl Default for TimelineGroupBy {
-    fn default() -> Self {
-        Self::Day
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TimelineGroup {
     pub label: String,
@@ -177,6 +167,7 @@ pub struct TimelineEvent {
 }
 
 impl TimelineEvent {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         project_id: String,
         timestamp: DateTime<Utc>,

@@ -3,8 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum SealMode {
+    #[default]
     StandardSha256,
     HmacSha256,
     HmacSha512,
@@ -37,12 +38,6 @@ impl SealMode {
 
     pub fn is_encrypted(&self) -> bool {
         matches!(self, SealMode::Aes256Gcm)
-    }
-}
-
-impl Default for SealMode {
-    fn default() -> Self {
-        SealMode::StandardSha256
     }
 }
 
@@ -79,6 +74,7 @@ pub struct SealMetadata {
 }
 
 impl SealMetadata {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         mode: SealMode,
         algorithm: String,

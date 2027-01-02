@@ -64,11 +64,12 @@ impl GapType {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum ReadinessLevel {
     Excellent,
     Good,
     NeedsWork,
+    #[default]
     Incomplete,
 }
 
@@ -229,12 +230,6 @@ pub struct GapSummary {
     pub evidence_count: usize,
 }
 
-impl Default for ReadinessLevel {
-    fn default() -> Self {
-        ReadinessLevel::Incomplete
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GapReport {
     pub id: String,
@@ -261,7 +256,7 @@ impl GapReport {
         let count = |sev: GapSeverity| self.summary.by_severity.get(&sev).copied().unwrap_or(0);
         ReadinessAssessment {
             score: self.readiness_score,
-            level: self.readiness_level.clone(),
+            level: self.readiness_level,
             risk_label: if self.readiness_risk_label.is_empty() {
                 self.readiness_level.as_str().to_string()
             } else {

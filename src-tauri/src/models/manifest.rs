@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use crate::models::{CustodyEntry, EvidenceMetadata, HashRecord, SignatureRecord};
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum ManifestFormat {
+    #[default]
     Json,
     JsonLines,
     Csv,
@@ -39,12 +40,6 @@ impl ManifestFormat {
             ManifestFormat::Csv => "text/csv",
             ManifestFormat::Xml => "application/xml",
         }
-    }
-}
-
-impl Default for ManifestFormat {
-    fn default() -> Self {
-        ManifestFormat::Json
     }
 }
 

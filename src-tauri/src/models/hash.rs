@@ -2,8 +2,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 pub enum HashAlgorithm {
+    #[default]
     Blake3,
     Sha256,
     Sha512,
@@ -27,12 +28,6 @@ impl HashAlgorithm {
             HashAlgorithm::Sha512 => 64,
             HashAlgorithm::Sha3_256 => 32,
         }
-    }
-}
-
-impl Default for HashAlgorithm {
-    fn default() -> Self {
-        HashAlgorithm::Blake3
     }
 }
 

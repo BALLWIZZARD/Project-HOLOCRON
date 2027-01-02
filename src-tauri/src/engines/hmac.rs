@@ -60,6 +60,7 @@ impl HmacEngine {
         Ok(computed_bytes.ct_eq(&expected_bytes).into())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn create_signature_record(
         &self,
         key_manager: &KeyManager,

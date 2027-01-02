@@ -440,7 +440,7 @@ impl TimelineEngine {
             }
             all_events.extend(timeline.events);
         }
-        all_events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        all_events.sort_by_key(|a| a.timestamp);
         let groups = Self::build_groups(&all_events, TimelineGroupBy::Day);
         let time_range = match (all_events.first(), all_events.last()) {
             (Some(f), Some(l)) => Some((f.timestamp, l.timestamp)),
@@ -476,7 +476,7 @@ impl TimelineEngine {
             filtered.retain(|e| types.contains(&e.event_type));
         }
         if let Some(ids) = evidence_ids {
-            filtered.retain(|e| e.evidence_id.as_ref().map_or(false, |id| ids.contains(id)));
+            filtered.retain(|e| e.evidence_id.as_ref().is_some_and(|id| ids.contains(id)));
         }
         let groups = Self::build_groups(&filtered, timeline.group_by);
         let time_range = match (filtered.first(), filtered.last()) {
@@ -515,9 +515,7 @@ impl TimelineEngine {
             1.0,
         );
         timeline.events.push(event.clone());
-        timeline
-            .events
-            .sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        timeline.events.sort_by_key(|a| a.timestamp);
         timeline.groups = Self::build_groups(&timeline.events, timeline.group_by);
         timeline.time_range = match (timeline.events.first(), timeline.events.last()) {
             (Some(f), Some(l)) => Some((f.timestamp, l.timestamp)),
@@ -532,7 +530,7 @@ impl TimelineEngine {
 
     pub fn export_timeline_csv(&self, timeline: &Timeline) -> Result<String, csv::Error> {
         let mut wtr = csv::Writer::from_writer(vec![]);
-        wtr.write_record(&[
+        wtr.write_record([
             "id",
             "timestamp",
             "source",
@@ -548,7 +546,7 @@ impl TimelineEngine {
             let src = format!("{:?}", event.timestamp_source);
             let ty = format!("{:?}", event.event_type);
             let conf = event.confidence.to_string();
-            wtr.write_record(&[
+            wtr.write_record([
                 event.id.as_str(),
                 ts.as_str(),
                 src.as_str(),

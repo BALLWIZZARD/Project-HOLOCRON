@@ -1,24 +1,18 @@
 use crate::crypto::keys::KeyManager;
-use crate::engines::{HashingEngine, HmacEngine, ManifestEngine};
+use crate::engines::{HashingEngine, HmacEngine};
 use crate::models::{
     EntryValidationResult, HashRecord, HashVerificationResult, Manifest, ManifestValidationResult,
-    SignatureRecord, SignatureVerificationResult, TimelineEvent, TimelineEventType,
-    TimestampSource,
+    SignatureRecord, SignatureVerificationResult,
 };
 
 pub struct VerificationEngine {
     hashing_engine: HashingEngine,
     hmac_engine: HmacEngine,
-    manifest_engine: ManifestEngine,
 }
 
 impl VerificationEngine {
     pub fn new() -> Self {
-        Self {
-            hashing_engine: HashingEngine::new(),
-            hmac_engine: HmacEngine::new(),
-            manifest_engine: ManifestEngine::new(),
-        }
+        Self { hashing_engine: HashingEngine::new(), hmac_engine: HmacEngine::new() }
     }
 
     pub fn verify_evidence_hashes(
@@ -133,7 +127,7 @@ impl VerificationEngine {
 
         for evidence in &evidence_list {
             let hash_results = self.verify_evidence_hashes(
-                &std::path::Path::new(&evidence.stored_path),
+                std::path::Path::new(&evidence.stored_path),
                 &evidence.hash_records,
             );
 

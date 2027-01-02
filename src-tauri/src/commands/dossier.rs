@@ -4,8 +4,7 @@ use crate::engines::manifest::ManifestEngine;
 use crate::engines::seal::SealEngine;
 use crate::engines::timeline::TimelineEngine;
 use crate::models::dossier::{DossierExport, DossierFormat, DossierPackageResult, DossierTemplate};
-use crate::models::evidence::EvidenceItem;
-use crate::models::manifest::{Manifest, ManifestFormat};
+use crate::models::manifest::ManifestFormat;
 use crate::models::seal::{CreateSealRequest, SealMode};
 use crate::storage::sqlite::SqliteStorage;
 use crate::utils::paths::get_app_data_dir;
@@ -14,6 +13,7 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn create_dossier(
     project_id: String,
     name: String,
@@ -61,8 +61,8 @@ pub async fn list_dossiers(
 
 #[tauri::command]
 pub async fn delete_dossier(
-    id: String,
-    storage: State<'_, Arc<SqliteStorage>>,
+    _id: String,
+    _storage: State<'_, Arc<SqliteStorage>>,
 ) -> Result<(), String> {
     // Would need to implement delete
     Ok(())
@@ -131,7 +131,7 @@ pub async fn update_template(template: DossierTemplate) -> Result<DossierTemplat
 }
 
 #[tauri::command]
-pub async fn delete_template(id: String) -> Result<(), String> {
+pub async fn delete_template(_id: String) -> Result<(), String> {
     Ok(())
 }
 
@@ -143,6 +143,7 @@ const MAX_PREVIEW_BYTES: u64 = 1_500_000;
 /// output directory (default: app-data ProjectHolocron/Export). Everything is
 /// generated locally from stored evidence; no file is uploaded or modified.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn export_dossier_package(
     project_id: String,
     dossier_name: Option<String>,
@@ -168,7 +169,7 @@ pub async fn export_dossier_package(
     let mut evidence = storage
         .list_evidence(&project_id)
         .map_err(|e| e.to_string())?;
-    evidence.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+    evidence.sort_by_key(|a| a.created_at);
 
     let timeline = timeline_engine.build_timeline(project_id.clone(), &evidence);
     let orphan_ids: Vec<String> = evidence

@@ -155,8 +155,8 @@ pub async fn update_redaction_rule(
 
 #[tauri::command]
 pub async fn delete_redaction_rule(
-    id: String,
-    storage: State<'_, Arc<SqliteStorage>>,
+    _id: String,
+    _storage: State<'_, Arc<SqliteStorage>>,
 ) -> Result<(), String> {
     // Would need to implement delete
     Ok(())
@@ -178,6 +178,7 @@ pub async fn get_redaction_log(
 /// audit entry. All rendering happens locally on the client canvas; this
 /// command only persists bytes + audit metadata (no cloud, no network).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn apply_image_redaction(
     evidence_id: Option<String>,
     project_id: String,

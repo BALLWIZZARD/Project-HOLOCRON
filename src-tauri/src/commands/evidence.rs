@@ -1,7 +1,5 @@
 use crate::engines::hashing::HashingEngine;
-use crate::models::evidence::{
-    CustodyAction, CustodyEntry, EvidenceCategory, EvidenceItem, EvidenceMetadata,
-};
+use crate::models::evidence::{EvidenceCategory, EvidenceItem, EvidenceMetadata};
 use crate::models::hash::HashAlgorithm;
 use crate::models::project::Project;
 use crate::models::*;
@@ -9,7 +7,6 @@ use crate::storage::filesystem::FilesystemStorage;
 use crate::storage::sqlite::SqliteStorage;
 use crate::utils::paths::get_evidence_dir;
 use base64::{engine::general_purpose, Engine as _};
-use infer;
 use mime_guess::from_path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -220,7 +217,7 @@ async fn extract_metadata_inner(
 
     // Document properties for PDFs
     if mime_type == "application/pdf" {
-        if let Ok(doc_info) = pdf_extract::extract_text(path) {
+        if let Ok(_doc_info) = pdf_extract::extract_text(path) {
             metadata.document = Some(crate::models::evidence::DocumentMetadata {
                 author: None,
                 title: None,
@@ -248,7 +245,7 @@ pub async fn remove_evidence(
         let fs_storage = FilesystemStorage::new(evidence_dir).map_err(|e| e.to_string())?;
 
         // Compute hash from stored path
-        let hash = evidence.stored_path.split('/').last().unwrap_or("");
+        let hash = evidence.stored_path.split('/').next_back().unwrap_or("");
         if !hash.is_empty() {
             fs_storage
                 .delete_evidence(hash)
@@ -291,7 +288,7 @@ pub async fn get_evidence_preview(
     // Return base64 preview for images, text content for text files
     if evidence.mime_type.starts_with("image/") {
         let bytes = std::fs::read(&evidence.stored_path).map_err(|e| e.to_string())?;
-        let encoded = base64::encode(&bytes);
+        let encoded = general_purpose::STANDARD.encode(&bytes);
         Ok(Some(format!("data:{};base64,{}", evidence.mime_type, encoded)))
     } else if evidence.mime_type.starts_with("text/") || evidence.mime_type == "application/json" {
         let content = std::fs::read_to_string(&evidence.stored_path).map_err(|e| e.to_string())?;
@@ -602,7 +599,7 @@ async fn extract_metadata_from_bytes(
         let temp_path =
             std::env::temp_dir().join(format!("pdf_extract_{}.pdf", uuid::Uuid::new_v4()));
         if std::fs::write(&temp_path, bytes).is_ok() {
-            if let Ok(doc_info) = pdf_extract::extract_text(&temp_path) {
+            if let Ok(_doc_info) = pdf_extract::extract_text(&temp_path) {
                 metadata.document = Some(crate::models::evidence::DocumentMetadata {
                     author: None,
                     title: None,
