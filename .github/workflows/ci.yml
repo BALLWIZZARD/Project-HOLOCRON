@@ -107,6 +107,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       
+      - name: Clean Rust target
+        run: Remove-Item -Recurse -Force src-tauri/target -ErrorAction SilentlyContinue
+
       - name: Run Rust tests
         working-directory: ./src-tauri
         shell: pwsh
@@ -116,10 +119,18 @@ jobs:
           Get-Content cargo-test.log
           if ($code -ne 0) {
             $failed = Select-String -Path cargo-test.log -Pattern '^---- (.+) stdout ----' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            $tail = Get-Content cargo-test.log -Tail 60 | ForEach-Object { $_ -replace "`r", "" }
             $summary = "Rust tests failed (exit $code).`n"
-            if ($failed) { $summary += ($failed -join "`n") + "`n" }
+            if ($failed) { $summary += ($failed -join "`n") + "`n" } else { $summary += "No test-failure headers found; likely a build failure.`n" }
+            $summary += "`nLast output:`n" + ($tail -join "`n")
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary
-            $message = if ($failed) { ($failed | Select-Object -First 10) -join '; ' } else { "cargo test exited with code $code" }
+            if ($failed) {
+              $message = ($failed | Select-Object -First 10) -join '; '
+            } else {
+              $message = ($tail | Select-Object -Last 25) -join ' '
+            }
+            $message = $message -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
+            if ($message.Length -gt 250) { $message = $message.Substring(0, 250) + '...' }
             "::error title=Rust test failure::$message"
             exit $code
           }
