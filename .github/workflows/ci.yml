@@ -108,7 +108,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       
       - name: Clean Rust target
-        run: Remove-Item -Recurse -Force src-tauri/target -ErrorAction SilentlyContinue
+        run: |
+          if (Test-Path src-tauri/target) {
+            Remove-Item -Recurse -Force src-tauri/target -ErrorAction Stop
+          }
+          if (Test-Path src-tauri/target) { throw "Failed to remove src-tauri/target" }
+          Write-Host "Rust target cleaned."
 
       - name: Run Rust tests
         working-directory: ./src-tauri
@@ -118,16 +123,28 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content cargo-test.log
           if ($code -ne 0) {
+            $lines = @(Get-Content cargo-test.log)
             $failed = Select-String -Path cargo-test.log -Pattern '^---- (.+) stdout ----' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-            $tail = Get-Content cargo-test.log -Tail 60 | ForEach-Object { $_ -replace "`r", "" }
+            $errorLine = Select-String -Path cargo-test.log -Pattern '^error' | Select-Object -First 1
+            $tail = $lines | Select-Object -Last 40
             $summary = "Rust tests failed (exit $code).`n"
             if ($failed) { $summary += ($failed -join "`n") + "`n" } else { $summary += "No test-failure headers found; likely a build failure.`n" }
-            $summary += "`nLast output:`n" + ($tail -join "`n")
+            if ($errorLine) {
+              $start = [Math]::Max(0, $errorLine.LineNumber - 2)
+              $end = [Math]::Min($lines.Length - 1, $errorLine.LineNumber + 15)
+              $summary += "`nBuild error context:`n" + (($lines[$start..$end]) -join "`n")
+            } else {
+              $summary += "`nLast output:`n" + ($tail -join "`n")
+            }
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary
             if ($failed) {
               $message = ($failed | Select-Object -First 10) -join '; '
+            } elseif ($errorLine) {
+              $start = [Math]::Max(0, $errorLine.LineNumber - 1)
+              $end = [Math]::Min($lines.Length - 1, $errorLine.LineNumber + 10)
+              $message = ($lines[$start..$end] -join ' ')
             } else {
-              $message = ($tail | Select-Object -Last 25) -join ' '
+              $message = ($tail | Select-Object -Last 15) -join ' '
             }
             $message = $message -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
             if ($message.Length -gt 250) { $message = $message.Substring(0, 250) + '...' }
