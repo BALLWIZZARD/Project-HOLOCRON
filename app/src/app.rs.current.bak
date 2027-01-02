@@ -1,0 +1,784 @@
+use eframe::egui;
+use holocron_core::engines::hashing::HashingEngine;
+use holocron_core::models::evidence::EvidenceItem;
+use holocron_core::models::project::Project;
+use holocron_core::storage::filesystem::FilesystemStorage;
+use holocron_core::storage::sqlite::SqliteStorage;
+use image::RgbaImage;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::theme::Theme;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Home,
+    Workspace,
+    Timeline,
+    PrivacyStudio,
+    Verify,
+    Settings,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RedactionTool {
+    #[default]
+    Pen,
+    Blur,
+    Redact,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(dead_code)]
+pub enum EditKind {
+    Pen,
+    Blur,
+    Redact,
+}
+
+#[derive(Clone)]
+pub struct EditOp {
+    pub kind: EditKind,
+    pub points: Vec<(f32, f32)>,
+    pub color: [u8; 4],
+    pub size_px: f32,
+}
+
+#[allow(dead_code)]
+pub struct PrivacyState {
+    selected: Option<String>,
+    message: Option<String>,
+    tool: RedactionTool,
+    brush_size: f32,
+    brush_color: [u8; 4],
+    edits: Vec<EditOp>,
+    current: Option<EditOp>,
+}
+
+impl Default for PrivacyState {
+    fn default() -> Self {
+        Self {
+            selected: None,
+            message: None,
+            tool: RedactionTool::Pen,
+            brush_size: 12.0,
+            brush_color: [0, 0, 0, 255],
+            edits: Vec::new(),
+            current: None,
+        }
+    }
+}
+
+#[derive(Default)]
+#[allow(dead_code)]
+pub struct ImportState {
+    running: bool,
+    total: usize,
+    completed: usize,
+    current: String,
+    report: Option<String>,
+    rx: Option<()>,
+}
+
+#[allow(dead_code)]
+pub struct HolocronApp {
+    storage: Arc<SqliteStorage>,
+    vault: Arc<FilesystemStorage>,
+    hashing: Arc<HashingEngine>,
+    locked: bool,
+    auth_salt: String,
+    auth_hash: Option<[u8; 32]>,
+    password_error: Option<String>,
+    new_password: String,
+    confirm_password: String,
+    password_edit: String,
+    projects: Vec<Project>,
+    active_project_id: String,
+    evidence: Vec<EvidenceItem>,
+    view: View,
+    selected: Option<String>,
+    import: ImportState,
+    theme: Theme,
+    privacy: PrivacyState,
+    screensaver_matrix: bool,
+    screensaver_shape: crate::screensaver::ClockShape,
+    screensaver_state: crate::screensaver::HmsMatrixState,
+    screensaver_last_frame_ms: u64,
+    screensaver_last_pos: Option<egui::Pos2>,
+    screensaver_hint_until: u64,
+    screensaver_idle_auto: bool,
+    last_activity_ms: u64,
+    image_cache: HashMap<(String, String), egui::TextureHandle>,
+    settings_tab: SettingsTab,
+    hash_algo: String,
+    enc_algo: String,
+    verify_rows: Vec<String>,
+    verify_message: Option<String>,
+    notification: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[allow(dead_code)]
+pub enum SettingsTab {
+    #[default]
+    Themes,
+    Screensaver,
+    General,
+}
+
+fn stamp_circle(img: &mut RgbaImage, cx: f32, cy: f32, radius: i32, color: [u8; 4]) {
+    if radius <= 0 {
+        return;
+    }
+    let (w, h) = (img.width() as i32, img.height() as i32);
+    let x0 = (cx - radius as f32).floor().max(0.0) as i32;
+    let y0 = (cy - radius as f32).floor().max(0.0) as i32;
+    let x1 = (cx + radius as f32).ceil().min(w as f32 - 1.0) as i32;
+    let y1 = (cy + radius as f32).ceil().min(h as f32 - 1.0) as i32;
+    let r2 = (radius as f32) * (radius as f32);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let dx = x as f32 - cx;
+            let dy = y as f32 - cy;
+            if dx * dx + dy * dy <= r2 {
+                img.put_pixel(x as u32, y as u32, image::Rgba(color));
+            }
+        }
+    }
+}
+
+fn box_blur_region(img: &mut RgbaImage, x0: i32, y0: i32, x1: i32, y1: i32, radius: i32) {
+    let (w, h) = (img.width() as i32, img.height() as i32);
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let ix0 = x0.max(0).min(w - 1);
+    let iy0 = y0.max(0).min(h - 1);
+    let ix1 = x1.max(0).min(w - 1);
+    let iy1 = y1.max(0).min(h - 1);
+    if ix0 > ix1 || iy0 > iy1 {
+        return;
+    }
+    let sx0 = (x0 - radius).max(0);
+    let sy0 = (y0 - radius).max(0);
+    let sx1 = (x1 + radius).min(w - 1);
+    let sy1 = (y1 + radius).min(h - 1);
+    let mut sum = [0u64; 4];
+    let mut count = 0u64;
+    for y in sy0..=sy1 {
+        for x in sx0..=sx1 {
+            let p = img.get_pixel(x as u32, y as u32);
+            for ch in 0..4 {
+                sum[ch] += p[ch] as u64;
+            }
+            count += 1;
+        }
+    }
+    let inv = if count > 0 { 1.0 / count as f32 } else { 0.0 };
+    for y in iy0..=iy1 {
+        for x in ix0..=ix1 {
+            img.put_pixel(
+                x as u32,
+                y as u32,
+                image::Rgba([
+                    (sum[0] as f32 * inv) as u8,
+                    (sum[1] as f32 * inv) as u8,
+                    (sum[2] as f32 * inv) as u8,
+                    (sum[3] as f32 * inv) as u8,
+                ]),
+            );
+        }
+    }
+}
+
+fn apply_image_ops(img: &mut RgbaImage, ops: &[EditOp]) {
+    for op in ops {
+        match op.kind {
+            EditKind::Blur => {
+                if op.points.len() >= 2 {
+                    let (x0, y0) = op.points[0];
+                    let (x1, y1) = *op.points.last().unwrap();
+                    let radius = (op.size_px * 0.5).max(2.0) as i32;
+                    let min_x = (x0.min(x1) * img.width() as f32).floor() as i32;
+                    let min_y = (y0.min(y1) * img.height() as f32).floor() as i32;
+                    let max_x = (x1.max(x0) * img.width() as f32).ceil() as i32;
+                    let max_y = (y1.max(y0) * img.height() as f32).ceil() as i32;
+                    box_blur_region(img, min_x, min_y, max_x, max_y, radius);
+                }
+            }
+            EditKind::Pen | EditKind::Redact => {
+                let radius = op.size_px.max(1.0) as i32;
+                let color = op.color;
+                if op.points.len() == 1 {
+                    let (x, y) = op.points[0];
+                    stamp_circle(
+                        img,
+                        x * img.width() as f32,
+                        y * img.height() as f32,
+                        radius,
+                        color,
+                    );
+                }
+                for pair in op.points.windows(2) {
+                    let (x0, y0) = pair[0];
+                    let (x1, y1) = pair[1];
+                    let steps = ((x1 - x0).abs() * img.width() as f32
+                        + (y1 - y0).abs() * img.height() as f32)
+                        .ceil()
+                        .max(1.0) as usize;
+                    for step in 0..=steps {
+                        let t = step as f32 / steps as f32;
+                        stamp_circle(
+                            img,
+                            (x0 + (x1 - x0) * t) * img.width() as f32,
+                            (y0 + (y1 - y0) * t) * img.height() as f32,
+                            radius,
+                            color,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl HolocronApp {
+    pub fn new(
+        ctx: &egui::Context,
+        storage: Arc<SqliteStorage>,
+        vault: Arc<FilesystemStorage>,
+    ) -> Self {
+        let theme = crate::theme::load_theme();
+        theme.apply(ctx);
+        let screensaver_shape = crate::screensaver::load_shape();
+        let mut projects = storage.list_projects().unwrap_or_default();
+        if projects.is_empty() {
+            let project = Project::new("Default Project".to_string());
+            if storage.create_project(&project).is_ok() {
+                let _ = storage.set_active_project(&project.id);
+                projects.push(project);
+            }
+        }
+        let active_project_id = storage
+            .get_active_project()
+            .ok()
+            .flatten()
+            .filter(|id| projects.iter().any(|p| &p.id == id))
+            .or_else(|| projects.first().map(|p| p.id.clone()))
+            .unwrap_or_default();
+        let mut app = Self {
+            storage,
+            vault,
+            hashing: Arc::new(HashingEngine::new()),
+            locked: true,
+            auth_salt: "0102030405060708090a0b0c0d0e0f10".to_string(),
+            auth_hash: None,
+            password_error: None,
+            new_password: String::new(),
+            confirm_password: String::new(),
+            password_edit: String::new(),
+            projects,
+            active_project_id,
+            evidence: Vec::new(),
+            view: View::Home,
+            selected: None,
+            import: ImportState::default(),
+            theme,
+            privacy: PrivacyState::default(),
+            screensaver_matrix: true,
+            screensaver_state: crate::screensaver::HmsMatrixState::default(),
+            screensaver_shape,
+            screensaver_last_frame_ms: 0,
+            screensaver_last_pos: None,
+            screensaver_hint_until: 0,
+            screensaver_idle_auto: false,
+            last_activity_ms: 0,
+            image_cache: HashMap::new(),
+            settings_tab: SettingsTab::Themes,
+            hash_algo: "SHA-256".to_string(),
+            enc_algo: "AES-256-GCM".to_string(),
+            verify_rows: Vec::new(),
+            verify_message: None,
+            notification: None,
+        };
+        app.load_auth();
+        app.refresh_evidence();
+        app
+    }
+
+    fn auth_path() -> std::path::PathBuf {
+        let dir = holocron_core::utils::get_app_data_dir()
+            .unwrap_or_else(|| std::env::temp_dir().join("ProjectHolocron"));
+        dir.join("auth.bin")
+    }
+
+    fn load_auth(&mut self) {
+        if let Ok(bytes) = std::fs::read(Self::auth_path()) {
+            if bytes.len() == 32 {
+                let mut arr = [0u8; 32];
+                arr.copy_from_slice(&bytes);
+                self.auth_hash = Some(arr);
+                self.locked = true;
+            }
+        }
+    }
+
+    #[allow(dead_code)]
+    fn save_auth(&self) {
+        if let Some(hash) = self.auth_hash {
+            let _ = std::fs::write(Self::auth_path(), hash);
+        }
+    }
+
+    #[allow(dead_code)]
+    fn begin_setup(&mut self) {
+        self.auth_salt = hex::encode([
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+            0x0f, 0x10,
+        ]);
+        self.auth_hash = None;
+        self.locked = true;
+        self.password_error = None;
+        self.new_password.clear();
+        self.confirm_password.clear();
+    }
+
+    #[allow(dead_code)]
+    fn login(&mut self, password: &str) {
+        let Ok(salt) = hex::decode(&self.auth_salt) else {
+            self.password_error = Some("Auth salt missing.".to_string());
+            return;
+        };
+        if let Some(expected) = self.auth_hash {
+            if crate::password::verify_password(password.as_bytes(), &salt, &expected) {
+                self.locked = false;
+                self.password_error = None;
+            } else {
+                self.password_error = Some("Incorrect password.".to_string());
+            }
+        } else {
+            self.password_error = Some("No password set.".to_string());
+        }
+    }
+
+    #[allow(dead_code)]
+    fn setup_password(&mut self) {
+        if self.new_password.len() < 8 || self.new_password != self.confirm_password {
+            self.password_error = Some("Password must be >=8 chars and match.".to_string());
+            return;
+        }
+        let salt = hex::decode(&self.auth_salt).unwrap_or_else(|_| vec![0u8; 16]);
+        self.auth_hash = Some(crate::password::hash_password(
+            self.new_password.as_bytes(),
+            &salt,
+        ));
+        self.save_auth();
+        self.locked = false;
+        self.password_error = None;
+    }
+
+    pub fn apply_redaction_to_item(&mut self, evidence: &EvidenceItem) {
+        if self.privacy.edits.is_empty() && self.privacy.current.is_none() {
+            self.privacy.message = Some("Draw something first, then apply.".to_string());
+            return;
+        }
+        let ops = self.privacy.edits.clone();
+        let Ok(bytes) = std::fs::read(&evidence.stored_path) else {
+            self.privacy.message = Some("Failed to read the image file.".to_string());
+            return;
+        };
+        let Ok(dynamic) = image::load_from_memory(&bytes) else {
+            self.privacy.message = Some("Image could not be decoded.".to_string());
+            return;
+        };
+        let mut rgba = dynamic.to_rgba8();
+        apply_image_ops(&mut rgba, &ops);
+
+        let source_path = std::path::Path::new(&evidence.stored_path);
+        let ext = source_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("png");
+        let stem = source_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("redacted");
+        let out_path = source_path.with_file_name(format!("{stem}.redacted.{ext}"));
+        if rgba.save(&out_path).is_err() {
+            self.privacy.message = Some("Failed to write the redacted image.".to_string());
+            return;
+        }
+
+        // recompute hash via holocron-core hashing
+        // (HashingEngine::compute_hash signature: (path, algorithm) -> HashRecord)
+        let new_hash = match self.hashing.compute_hash(
+            &out_path,
+            holocron_core::models::hash::HashAlgorithm::Sha256,
+        ) {
+            Ok(r) => r,
+            Err(e) => {
+                self.privacy.message = Some(format!("Hash failed: {e}"));
+                return;
+            }
+        };
+
+        let mut updated = evidence.clone();
+        updated.stored_path = out_path.display().to_string();
+        updated.size = std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
+        updated.modified_at = chrono::Utc::now();
+        updated.hash_records = vec![new_hash];
+        self.storage.update_evidence(&updated).ok();
+        self.privacy.edits.clear();
+        self.privacy.current = None;
+        self.privacy.message = Some("Redactions applied and saved.".to_string());
+        self.refresh_evidence();
+    }
+
+    pub fn refresh_evidence(&mut self) {
+        self.evidence = self
+            .storage
+            .list_evidence(&self.active_project_id)
+            .unwrap_or_default();
+        let selected_exists = self
+            .selected
+            .as_ref()
+            .map(|id| self.evidence.iter().any(|e| &e.id == id))
+            .unwrap_or(false);
+        self.selected = if selected_exists {
+            self.selected.clone()
+        } else {
+            self.evidence.first().map(|e| e.id.clone())
+        };
+        self.verify_rows.clear();
+    }
+
+    fn item_revision(item: &EvidenceItem) -> String {
+        format!("{}", item.modified_at.timestamp_millis())
+    }
+
+    fn image_texture_for_item(
+        &mut self,
+        ctx: &egui::Context,
+        item: &EvidenceItem,
+    ) -> Option<egui::TextureHandle> {
+        let key = (item.id.clone(), Self::item_revision(item));
+        if let Some(t) = self.image_cache.get(&key) {
+            return Some(t.clone());
+        }
+        let bytes = std::fs::read(&item.stored_path).ok()?;
+        let image = image::load_from_memory(&bytes).ok()?;
+        let rgba = image.to_rgba8();
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        let color = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+        let texture = ctx.load_texture(
+            item.stored_path.clone(),
+            color,
+            egui::TextureOptions::LINEAR,
+        );
+        self.image_cache.insert(key, texture.clone());
+        Some(texture)
+    }
+
+    pub fn render(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let tok = self.theme.tokens();
+
+        if self.locked {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.heading(egui::RichText::new("Project Holocron").size(22.0));
+                if self.auth_hash.is_none() {
+                    ui.label("Create a local master password (8+ chars).");
+                    ui.text_edit_singleline(&mut self.new_password);
+                    ui.text_edit_singleline(&mut self.confirm_password);
+                    if ui.button("Create password").clicked() {
+                        self.setup_password();
+                    }
+                } else {
+                    ui.label("Enter your password to unlock.");
+                    ui.text_edit_singleline(&mut self.password_edit);
+                    if ui.button("Unlock").clicked() {
+                        let pw = self.password_edit.clone();
+                        self.login(&pw);
+                    }
+                }
+                if let Some(e) = &self.password_error {
+                    ui.label(egui::RichText::new(e).color(tok.error));
+                }
+            });
+            return;
+        }
+        egui::TopBottomPanel::top("nav").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                for (v, label) in [
+                    (View::Home, "Home"),
+                    (View::Workspace, "Workspace"),
+                    (View::Timeline, "Timeline"),
+                    (View::PrivacyStudio, "Privacy Studio"),
+                    (View::Verify, "Verify"),
+                    (View::Settings, "Settings"),
+                ] {
+                    if ui.selectable_label(self.view == v, label).clicked() {
+                        self.view = v;
+                    }
+                }
+                if ui.button("Lock").clicked() {
+                    self.locked = true;
+                    self.password_error = None;
+                    self.password_edit.clear();
+                }
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| match self.view {
+            View::Home => {
+                ui.label(egui::RichText::new("Project Holocron").color(tok.ink));
+            }
+            View::Workspace => {
+                ui.label(egui::RichText::new("Workspace").color(tok.ink));
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for ev in &self.evidence.clone() {
+                        ui.horizontal(|ui| {
+                            let name = ev.name.clone();
+                            let id = ev.id.clone();
+                            let sha = ev
+                                .hash_records
+                                .first()
+                                .map(|h| h.digest.clone())
+                                .unwrap_or_default();
+                            if ui
+                                .selectable_label(self.selected.as_deref() == Some(&id), &name)
+                                .clicked()
+                            {
+                                self.selected = Some(id.clone());
+                            }
+                            if ui.button("Reveal").clicked() {
+                                #[cfg(target_os = "windows")]
+                                let _ = std::process::Command::new("explorer")
+                                    .arg(&ev.stored_path)
+                                    .spawn();
+                                #[cfg(target_os = "linux")]
+                                let _ = std::process::Command::new("xdg-open")
+                                    .arg(&ev.stored_path)
+                                    .spawn();
+                            }
+                            if ui.button("Copy SHA").clicked() {
+                                ui.ctx().copy_text(sha.clone());
+                            }
+                            let mut to_remove: Option<String> = None;
+                            if ui.button("Remove").clicked() {
+                                to_remove = Some(id.clone());
+                            }
+                            if let Some(rid) = to_remove {
+                                if ui.button("Confirm remove").clicked() {
+                                    let _ = self.storage.delete_evidence(&rid);
+                                    self.refresh_evidence();
+                                }
+                            }
+                            ui.label(egui::RichText::new(&sha).size(10.0).color(tok.muted));
+                        });
+                    }
+                });
+                if let Some(id) = self.selected.clone() {
+                    if let Some(ev) = self.evidence.iter().find(|e| e.id == id).cloned() {
+                        if let Some(tex) = self.image_texture_for_item(ui.ctx(), &ev) {
+                            let natural = tex.size_vec2();
+                            let scale = ((ui.available_width() - 16.0) / natural.x).clamp(0.1, 1.0);
+                            ui.image((tex.id(), egui::vec2(natural.x * scale, natural.y * scale)));
+                        }
+                    }
+                }
+            }
+            View::Timeline => {
+                ui.label(egui::RichText::new("Timeline").color(tok.ink));
+                for e in &self.evidence {
+                    ui.label(egui::RichText::new(&e.name).color(tok.muted));
+                }
+            }
+            View::PrivacyStudio => {
+                ui.label(egui::RichText::new("Privacy Studio").color(tok.ink));
+                ui.horizontal(|ui| {
+                    for (t, lbl) in [
+                        (RedactionTool::Pen, "Pen"),
+                        (RedactionTool::Blur, "Blur"),
+                        (RedactionTool::Redact, "Black Ink"),
+                    ] {
+                        if ui.selectable_label(self.privacy.tool == t, lbl).clicked() {
+                            self.privacy.tool = t;
+                        }
+                    }
+                    ui.add(
+                        egui::Slider::new(&mut self.privacy.brush_size, 1.0..=64.0).text("size"),
+                    );
+                    if ui.button("Undo").clicked() {
+                        self.privacy.edits.pop();
+                    }
+                    if ui.button("Clear").clicked() {
+                        self.privacy.edits.clear();
+                        self.privacy.current = None;
+                    }
+                });
+                if let Some(id) = self.selected.clone() {
+                    if let Some(ev) = self.evidence.iter().find(|e| e.id == id).cloned() {
+                        if let Some(tex) = self.image_texture_for_item(ui.ctx(), &ev) {
+                            let natural = tex.size_vec2();
+                            let scale = ((ui.available_width() - 16.0) / natural.x).clamp(0.1, 1.0);
+                            let draw_size = egui::vec2(natural.x * scale, natural.y * scale);
+                            let (resp, _) = ui.allocate_painter(draw_size, egui::Sense::drag());
+                            ui.put(resp.rect, egui::Image::new((tex.id(), draw_size)));
+                            let painter = ui.painter_at(resp.rect);
+                            let to_screen = |nx: f32, ny: f32| {
+                                egui::pos2(
+                                    resp.rect.min.x + nx * resp.rect.width(),
+                                    resp.rect.min.y + ny * resp.rect.height(),
+                                )
+                            };
+                            let from_screen = |pos: egui::Pos2| {
+                                (
+                                    (pos.x - resp.rect.min.x) / resp.rect.width(),
+                                    (pos.y - resp.rect.min.y) / resp.rect.height(),
+                                )
+                            };
+                            let draw_op = |painter: &egui::Painter, op: &EditOp| {
+                                let color = egui::Color32::from_rgba_unmultiplied(
+                                    op.color[0],
+                                    op.color[1],
+                                    op.color[2],
+                                    op.color[3],
+                                );
+                                let width = (op.size_px * scale).max(1.0);
+                                match op.kind {
+                                    EditKind::Blur => {
+                                        if op.points.len() >= 2 {
+                                            let (x0, y0) = op.points[0];
+                                            let (x1, y1) = *op.points.last().unwrap();
+                                            let r0 = to_screen(x0, y0);
+                                            let r1 = to_screen(x1, y1);
+                                            let rect = egui::Rect::from_two_pos(
+                                                egui::pos2(r0.x.min(r1.x), r0.y.min(r1.y)),
+                                                egui::pos2(r0.x.max(r1.x), r0.y.max(r1.y)),
+                                            );
+                                            painter.rect_filled(
+                                                rect,
+                                                2.0,
+                                                egui::Color32::from_rgba_unmultiplied(
+                                                    0, 140, 255, 90,
+                                                ),
+                                            );
+                                        }
+                                    }
+                                    EditKind::Pen | EditKind::Redact => {
+                                        for pair in op.points.windows(2) {
+                                            let a = to_screen(pair[0].0, pair[0].1);
+                                            let b = to_screen(pair[1].0, pair[1].1);
+                                            painter.line_segment(
+                                                [a, b],
+                                                egui::Stroke::new(width, color),
+                                            );
+                                        }
+                                        if op.points.len() == 1 {
+                                            painter.circle_filled(
+                                                to_screen(op.points[0].0, op.points[0].1),
+                                                width * 0.5,
+                                                color,
+                                            );
+                                        }
+                                    }
+                                }
+                            };
+                            for op in &self.privacy.edits {
+                                draw_op(&painter, op);
+                            }
+                            if let Some(cur) = &self.privacy.current {
+                                draw_op(&painter, cur);
+                            }
+                            if resp.drag_started() {
+                                if let Some(pos) = resp.interact_pointer_pos() {
+                                    let (x, y) = from_screen(pos);
+                                    let kind = match self.privacy.tool {
+                                        RedactionTool::Pen => EditKind::Pen,
+                                        RedactionTool::Blur => EditKind::Blur,
+                                        RedactionTool::Redact => EditKind::Redact,
+                                    };
+                                    let color = if self.privacy.tool == RedactionTool::Redact {
+                                        [0, 0, 0, 255]
+                                    } else {
+                                        self.privacy.brush_color
+                                    };
+                                    self.privacy.current = Some(EditOp {
+                                        kind,
+                                        points: vec![(x, y)],
+                                        color,
+                                        size_px: self.privacy.brush_size,
+                                    });
+                                }
+                            }
+                            if self.privacy.current.is_some() && resp.dragged() {
+                                if let Some(pos) = resp.interact_pointer_pos() {
+                                    let (x, y) = from_screen(pos);
+                                    if let Some(cur) = self.privacy.current.as_mut() {
+                                        cur.points.push((x, y));
+                                    }
+                                }
+                            }
+                            if self.privacy.current.is_some() && resp.drag_stopped() {
+                                if let Some(cur) = self.privacy.current.clone() {
+                                    if !cur.points.is_empty() {
+                                        self.privacy.edits.push(cur);
+                                    }
+                                }
+                                self.privacy.current = None;
+                            }
+                        }
+                        if ui.button("Save / Apply Redactions").clicked() {
+                            self.apply_redaction_to_item(&ev);
+                        }
+                    }
+                }
+                if let Some(m) = &self.privacy.message {
+                    ui.label(egui::RichText::new(m).color(tok.muted));
+                }
+            }
+            View::Verify => {
+                ui.label(egui::RichText::new("Verify").color(tok.ink));
+                if let Some(id) = self.selected.clone() {
+                    if let Some(ev) = self.evidence.iter().find(|e| e.id == id).cloned() {
+                        if let Some(tex) = self.image_texture_for_item(ui.ctx(), &ev) {
+                            let natural = tex.size_vec2();
+                            let scale = ((ui.available_width() - 16.0) / natural.x).clamp(0.1, 1.0);
+                            ui.image((tex.id(), egui::vec2(natural.x * scale, natural.y * scale)));
+                        }
+                    }
+                }
+            }
+            View::Settings => {
+                ui.label(egui::RichText::new("Settings").color(tok.ink));
+                ui.label(egui::RichText::new("Hash algorithm").color(tok.muted));
+                for h in ["SHA-256", "SHA-512", "BLAKE3", "HMAC-SHA256"] {
+                    if ui.selectable_label(self.hash_algo == h, h).clicked() {
+                        self.hash_algo = h.to_string();
+                    }
+                }
+                ui.label(egui::RichText::new("Encryption").color(tok.muted));
+                for e in ["AES-256-GCM", "ChaCha20-Poly1305", "None"] {
+                    if ui.selectable_label(self.enc_algo == e, e).clicked() {
+                        self.enc_algo = e.to_string();
+                    }
+                }
+                ui.label(egui::RichText::new("Screensaver shape selector").color(tok.muted));
+                for shape in crate::screensaver::ClockShape::ALL {
+                    if ui
+                        .selectable_label(self.screensaver_shape == shape, shape.label())
+                        .clicked()
+                    {
+                        self.screensaver_shape = shape;
+                        crate::screensaver::save_shape(shape);
+                    }
+                }
+            }
+        });
+    }
+}
+
+impl eframe::App for HolocronApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.render(ctx, _frame);
+    }
+}
