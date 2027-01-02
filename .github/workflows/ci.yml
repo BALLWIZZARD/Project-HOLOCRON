@@ -50,12 +50,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       
+      - name: Update Rust toolchain
+        run: rustup update stable
+
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
         working-directory: ./src-tauri
-      
-      - name: Update Rust toolchain
-        run: rustup update stable
       
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
@@ -125,7 +125,8 @@ jobs:
           if ($code -ne 0) {
             $lines = @(Get-Content cargo-test.log)
             $failed = Select-String -Path cargo-test.log -Pattern '^---- (.+) stdout ----' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-            $errorLine = Select-String -Path cargo-test.log -Pattern '^error' | Select-Object -First 1
+            $errorLine = Select-String -Path cargo-test.log -Pattern '(?i)\bLNK\d+:' | Select-Object -First 1
+            if (-not $errorLine) { $errorLine = Select-String -Path cargo-test.log -Pattern '^error' | Select-Object -First 1 }
             $tail = $lines | Select-Object -Last 40
             $summary = "Rust tests failed (exit $code).`n"
             if ($failed) { $summary += ($failed -join "`n") + "`n" } else { $summary += "No test-failure headers found; likely a build failure.`n" }
@@ -205,13 +206,46 @@ jobs:
         run: pnpm install --frozen-lockfile
       
       - name: Build frontend
-        run: pnpm build
         working-directory: ./src/renderer
-      
+        shell: pwsh
+        run: |
+          pnpm build 2>&1 | Out-File -FilePath $env:RUNNER_TEMP\renderer-build.log -Encoding utf8
+          $code = $LASTEXITCODE
+          Get-Content $env:RUNNER_TEMP\renderer-build.log
+          if ($code -ne 0) {
+            $tail = Get-Content $env:RUNNER_TEMP\renderer-build.log -Tail 40
+            $message = ($tail -join ' ') -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
+            if ($message.Length -gt 250) { $message = $message.Substring(0, 250) + '...' }
+            "::error title=Frontend build failure::$message"
+          }
+          exit $code
+
       - name: Build Tauri app
-        run: pnpm tauri build --target x86_64-pc-windows-msvc
         working-directory: .
-      
+        shell: pwsh
+        run: |
+          pnpm tauri build --target x86_64-pc-windows-msvc 2>&1 | Out-File -FilePath $env:RUNNER_TEMP\tauri-build.log -Encoding utf8
+          $code = $LASTEXITCODE
+          Get-Content $env:RUNNER_TEMP\tauri-build.log
+          if ($code -ne 0) {
+            $tail = Get-Content $env:RUNNER_TEMP\tauri-build.log -Tail 40
+            $message = ($tail -join ' ') -replace '%', '%25' -replace "`r", '' -replace "`n", ' '
+            if ($message.Length -gt 250) { $message = $message.Substring(0, 250) + '...' }
+            "::error title=Tauri build failure::$message"
+          }
+          exit $code
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            ${{ runner.temp }}/renderer-build.log
+            ${{ runner.temp }}/tauri-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
